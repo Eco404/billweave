@@ -1,0 +1,64 @@
+from fastapi import APIRouter, File, HTTPException, UploadFile, status
+from fastapi.responses import FileResponse
+
+from backend.app.api.deps import CurrentUser, DBSession
+from backend.app.api.serializers import serialize_attachment, serialize_attachment_upload, serialize_receipt_job
+from backend.app.models.enums import AccessRole
+from backend.app.schemas.receipt import AttachmentDeleteResponse, AttachmentRead, AttachmentUploadResponse, ReceiptJobRead
+from backend.app.services.access_service import require_ledger_role
+from backend.app.services.file_service import absolute_storage_path
+from backend.app.services.receipt_service import (
+    assert_attachment_write_permission,
+    delete_attachment,
+    get_attachment,
+    list_attachments,
+    parse_attachment,
+    upload_attachment,
+)
+
+router = APIRouter()
+
+
+@router.get("", response_model=list[AttachmentRead])
+def get_attachments(ledger_id: int, db: DBSession, current_user: CurrentUser) -> list[AttachmentRead]:
+    require_ledger_role(db, current_user, ledger_id, AccessRole.VIEWER)
+    return [serialize_attachment(item) for item in list_attachments(db, ledger_id)]
+
+
+@router.post("", response_model=AttachmentUploadResponse)
+def post_attachment(ledger_id: int, db: DBSession, current_user: CurrentUser, file: UploadFile = File(...)) -> AttachmentUploadResponse:
+    require_ledger_role(db, current_user, ledger_id, AccessRole.EDITOR)
+    attachment, job = upload_attachment(db, ledger_id, current_user.id, file)
+    return serialize_attachment_upload(attachment, job)
+
+
+@router.post("/{attachment_id}/parse", response_model=ReceiptJobRead)
+def parse_attachment_route(ledger_id: int, attachment_id: int, db: DBSession, current_user: CurrentUser) -> ReceiptJobRead:
+    actual_role = require_ledger_role(db, current_user, ledger_id, AccessRole.EDITOR)
+    attachment = get_attachment(db, ledger_id, attachment_id)
+    assert_attachment_write_permission(db, attachment, actor_user_id=current_user.id, actor_role=actual_role)
+    return serialize_receipt_job(parse_attachment(db, ledger_id, attachment_id))
+
+
+@router.get("/{attachment_id}/file")
+def get_attachment_file(ledger_id: int, attachment_id: int, db: DBSession, current_user: CurrentUser) -> FileResponse:
+    require_ledger_role(db, current_user, ledger_id, AccessRole.VIEWER)
+    attachment = get_attachment(db, ledger_id, attachment_id)
+    file_path = absolute_storage_path(attachment.file_path)
+    if not file_path.exists():
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="票据文件不存在。")
+    return FileResponse(
+        file_path,
+        filename=attachment.file_name,
+        media_type=attachment.mime_type,
+        content_disposition_type="inline",
+    )
+
+
+@router.delete("/{attachment_id}", response_model=AttachmentDeleteResponse)
+def remove_attachment(ledger_id: int, attachment_id: int, db: DBSession, current_user: CurrentUser) -> AttachmentDeleteResponse:
+    actual_role = require_ledger_role(db, current_user, ledger_id, AccessRole.EDITOR)
+    attachment = get_attachment(db, ledger_id, attachment_id)
+    assert_attachment_write_permission(db, attachment, actor_user_id=current_user.id, actor_role=actual_role)
+    delete_attachment(db, ledger_id, attachment_id)
+    return AttachmentDeleteResponse(message="票据已删除。")

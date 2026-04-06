@@ -1,0 +1,80 @@
+{
+  "language": "generic",
+  "currency_keywords": ["EUR", "EURO"],
+  "start_patterns": [
+    "^EUR$",
+    "^Preis\\s+EUR$"
+  ],
+  "stop_patterns": [
+    "^SUMME\\b",
+    "^Summe\\b",
+    "^TOTAL\\b",
+    "^Gesamtbetrag\\b",
+    "^Kartenzahlung\\b",
+    "^Geg\\.\\b",
+    "^Steuer\\b"
+  ],
+  "ignore_patterns": [
+    "^[-=*]{6,}$",
+    "^Tel\\.",
+    "^UID\\b",
+    "^USt\\b",
+    "^TSE-",
+    "^Serien",
+    "^Markt:",
+    "^Kasse:",
+    "^Bed\\.:",
+    "^Terminal-ID",
+    "^TA-Nr",
+    "^PAN\\b",
+    "^EMV-",
+    "^AS-Proc-Code",
+    "^Visa$",
+    "^kontaktlos$",
+    "^-K-U-N-D-E-N-B-E-L-E-G-",
+    "^Vielen Dank",
+    "^Sie haben Fragen",
+    "^www\\.",
+    "^Aktuelles Bonus",
+    "^Sammle noch mehr",
+    "^Einfach beim nächsten",
+    "^Keine Rabatte",
+    "^Bonus-",
+    "^Deine REWE Bonus",
+    "^Mit diesem Einkauf",
+    "^Durch Kaufland Card",
+    "^Du hast\\s+\\d+\\s+Treuepunkte",
+    "^\\d{10,}$"
+  ],
+  "continuation_patterns": [
+    "^\\d+\\s*Stk\\s*x\\s+\\d+[.,]\\d{2}$",
+    "^\\d+[.,]\\d{3}\\s*kg\\s*x\\s+\\d+[.,]\\d{2}\\s*EUR/kg$",
+    "^\\d+\\s*\\*\\s*\\d+[.,]\\d{2}(?:\\s+[-\\d.,]+)?(?:\\s+[A-Z])?$"
+  ],
+  "discount_patterns": [
+    "rabatt",
+    "coupon",
+    "gutschrift"
+  ],
+  "pfand_charge_patterns": [
+    "\\bpfand\\b",
+    "pfandartikel"
+  ],
+  "pfand_refund_patterns": [
+    "leergut",
+    "pfandrueck",
+    "pfand.*-\\d+[.,]\\d{2}"
+  ],
+  "payment_patterns": [
+    "kartenzahlung",
+    "visa",
+    "mastercard",
+    "ec-karte"
+  ],
+  "tax_patterns": [
+    "^Steuer\\b",
+    "^A\\s*\\d+[.,]\\d+%",
+    "^B\\s*\\d+[.,]\\d+%"
+  ],
+  "merchant_patterns": []
+}

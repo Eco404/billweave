@@ -1,0 +1,19 @@
+{
+  "name": "BillWeave Mobile",
+  "short_name": "BillWeave",
+  "description": "多人记账与结算工具的移动端 PWA。",
+  "start_url": "/mobile",
+  "scope": "/mobile/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f7f3ed",
+  "theme_color": "#1d4ed8",
+  "icons": [
+    {
+      "src": "/pwa-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

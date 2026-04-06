@@ -1,0 +1,63 @@
+import { LogoutOutlined, SettingOutlined, TeamOutlined, UserOutlined, WalletOutlined } from '@ant-design/icons';
+import { Button, Layout, Menu, Typography } from 'antd';
+import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
+
+import type { CurrentUser } from '../api/types';
+
+const { Header, Content, Sider } = Layout;
+
+interface AppShellProps {
+  user: CurrentUser;
+  onLogout: () => Promise<void>;
+}
+
+export function AppShell({ user, onLogout }: AppShellProps) {
+  const navigate = useNavigate();
+  const location = useLocation();
+
+  const menuItems = [
+    { key: '/ledgers', icon: <WalletOutlined />, label: <Link to="/ledgers">账本</Link> },
+    { key: '/settings', icon: <SettingOutlined />, label: <Link to="/settings">账号设置</Link> },
+    ...(user.is_superadmin
+      ? [
+          { key: '/users', icon: <UserOutlined />, label: <Link to="/users">用户</Link> },
+          { key: '/groups', icon: <TeamOutlined />, label: <Link to="/groups">用户组</Link> },
+        ]
+      : []),
+  ];
+
+  const selectedKey = menuItems.find((item) => location.pathname.startsWith(item.key))?.key ?? '/ledgers';
+
+  return (
+    <Layout style={{ minHeight: '100vh' }}>
+      <Sider breakpoint="lg" collapsedWidth="0" theme="light">
+        <div className="logo">BillWeave</div>
+        <Menu mode="inline" selectedKeys={[selectedKey]} items={menuItems} />
+      </Sider>
+      <Layout>
+        <Header className="app-header">
+          <div className="user-summary">
+            <Typography.Text className="user-summary-name">{user.username}</Typography.Text>
+            {user.email ? (
+              <Typography.Text className="user-summary-email" type="secondary">
+                {user.email}
+              </Typography.Text>
+            ) : null}
+          </div>
+          <Button
+            icon={<LogoutOutlined />}
+            onClick={async () => {
+              await onLogout();
+              navigate('/');
+            }}
+          >
+            退出登录
+          </Button>
+        </Header>
+        <Content className="app-content">
+          <Outlet />
+        </Content>
+      </Layout>
+    </Layout>
+  );
+}

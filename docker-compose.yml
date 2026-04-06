@@ -1,0 +1,22 @@
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "8000:8000"
+    environment:
+      APP_ENV: production
+      BILLWEAVE_SECRET_KEY: ${BILLWEAVE_SECRET_KEY:-change-me}
+      BILLWEAVE_DATABASE_URL: ${BILLWEAVE_DATABASE_URL:-sqlite:///./data/billweave.db}
+      BILLWEAVE_STORAGE_DIR: ${BILLWEAVE_STORAGE_DIR:-./storage}
+      BILLWEAVE_CORS_ORIGINS: ${BILLWEAVE_CORS_ORIGINS:-http://localhost:8000}
+      BILLWEAVE_SCHEDULER_ENABLED: ${BILLWEAVE_SCHEDULER_ENABLED:-true}
+      BILLWEAVE_SESSION_COOKIE_NAME: ${BILLWEAVE_SESSION_COOKIE_NAME:-billweave_session}
+      BILLWEAVE_SESSION_TTL_HOURS: ${BILLWEAVE_SESSION_TTL_HOURS:-168}
+      BILLWEAVE_RECEIPT_POLL_SECONDS: ${BILLWEAVE_RECEIPT_POLL_SECONDS:-60}
+      BILLWEAVE_SETTLEMENT_POLL_SECONDS: ${BILLWEAVE_SETTLEMENT_POLL_SECONDS:-3600}
+    volumes:
+      - ./data:/app/data
+      - ./storage:/app/storage
+

@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <meta name="theme-color" content="#1d4ed8" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <title>BillWeave</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script>
+      (() => {
+        const isMobileDevice =
+          /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini|Mobile/i.test(navigator.userAgent);
+        if (!isMobileDevice) {
+          return;
+        }
+
+        const path = window.location.pathname;
+        if (path.startsWith('/mobile')) {
+          return;
+        }
+
+        let targetPath = null;
+        if (path === '/' || path === '') {
+          targetPath = '/mobile';
+        } else if (path === '/ledgers') {
+          targetPath = '/mobile/ledgers';
+        } else {
+          const ledgerMatch = path.match(/^\/ledgers\/(\d+)(?:\/(view|entry))?\/?$/);
+          if (ledgerMatch) {
+            targetPath = `/mobile/ledgers/${ledgerMatch[1]}`;
+          }
+        }
+
+        if (!targetPath) {
+          return;
+        }
+
+        window.location.replace(`${targetPath}${window.location.search}${window.location.hash}`);
+      })();
+    </script>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+  </html>

@@ -1,0 +1,17 @@
+{
+  "merchant_name": "Kaufland",
+  "merchant_patterns": [
+    "\\bKaufland\\b"
+  ],
+  "ignore_patterns": [
+    "^Kaufland Card",
+    "^Treuepunkte",
+    "^GEPRUEFT$"
+  ],
+  "discount_patterns": [
+    "k card xtra rabatt"
+  ],
+  "start_patterns": [
+    "^Preis\\s+EUR$"
+  ]
+}

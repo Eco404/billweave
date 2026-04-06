@@ -1,0 +1,29 @@
+from fastapi import APIRouter
+
+from backend.app.api.deps import CurrentUser, DBSession
+from backend.app.api.serializers import serialize_receipt_job
+from backend.app.models.enums import AccessRole
+from backend.app.schemas.receipt import ReceiptJobRead
+from backend.app.services.access_service import require_ledger_role
+from backend.app.services.receipt_service import get_receipt_job, list_receipt_jobs, retry_receipt_job
+
+router = APIRouter()
+
+
+@router.get("", response_model=list[ReceiptJobRead])
+def get_jobs(ledger_id: int, db: DBSession, current_user: CurrentUser) -> list[ReceiptJobRead]:
+    require_ledger_role(db, current_user, ledger_id, AccessRole.VIEWER)
+    return [serialize_receipt_job(item) for item in list_receipt_jobs(db, ledger_id)]
+
+
+@router.get("/{job_id}", response_model=ReceiptJobRead)
+def get_job(ledger_id: int, job_id: int, db: DBSession, current_user: CurrentUser) -> ReceiptJobRead:
+    require_ledger_role(db, current_user, ledger_id, AccessRole.VIEWER)
+    return serialize_receipt_job(get_receipt_job(db, ledger_id, job_id))
+
+
+@router.post("/{job_id}/retry", response_model=ReceiptJobRead)
+def retry_job(ledger_id: int, job_id: int, db: DBSession, current_user: CurrentUser) -> ReceiptJobRead:
+    require_ledger_role(db, current_user, ledger_id, AccessRole.EDITOR)
+    return serialize_receipt_job(retry_receipt_job(db, ledger_id, job_id))
+

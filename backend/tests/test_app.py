@@ -1,0 +1,1093 @@
+from datetime import date, timedelta, timezone, datetime
+from io import BytesIO
+import os
+from pathlib import Path
+import re
+
+from backend.app.services.parse_service import parse_receipt_file
+from backend.app.services.expense_draft_service import cleanup_expired_expense_drafts
+from backend.app.services.settlement_service import generate_due_draft_batches
+from backend.app.models.expense_draft import ExpenseDraft
+from backend.app.models.ledger import Ledger
+
+
+def initialize_superadmin(client):
+    response = client.post(
+        "/api/setup/initialize",
+        json={"username": "admin", "password": "password123"},
+    )
+    assert response.status_code == 201
+    return response.json()
+
+
+def login(client, username, password):
+    response = client.post(
+        "/api/auth/login",
+        json={"username": username, "password": password},
+    )
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+def create_ledger(
+    client,
+    visible_user_ids=None,
+    settlement_mode="manual",
+    settlement_cycle="manual",
+    settlement_day=None,
+    draft_auto_cleanup_enabled=True,
+    draft_expiry_hours=24,
+):
+    visible_user_ids = visible_user_ids or [1]
+    response = client.post(
+        "/api/ledgers",
+        json={
+            "name": "Household",
+            "currency": "CNY",
+            "settlement_mode": settlement_mode,
+            "settlement_cycle": settlement_cycle,
+            "settlement_day": settlement_day,
+            "draft_auto_cleanup_enabled": draft_auto_cleanup_enabled,
+            "draft_expiry_hours": draft_expiry_hours,
+            "visible_users": [{"user_id": user_id, "access_role": "manager"} for user_id in visible_user_ids],
+        },
+    )
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+def create_member(client, ledger_id, name):
+    response = client.post(
+        f"/api/ledgers/{ledger_id}/members",
+        json={"name": name, "is_active": True},
+    )
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+def create_expense(
+    client,
+    ledger_id,
+    payer_member_id,
+    shares,
+    note=None,
+    attachment_id=None,
+    receipt_parse_job_id=None,
+    payer_mode="single",
+    payers=None,
+):
+    response = client.post(
+        f"/api/ledgers/{ledger_id}/expenses",
+        json={
+            "payer_mode": payer_mode,
+            "payer_member_id": payer_member_id,
+            "payers": payers,
+            "expense_date": "2026-04-01T09:30:00Z",
+            "note": note,
+            "attachment_id": attachment_id,
+            "receipt_parse_job_id": receipt_parse_job_id,
+            "source_type": "receipt_assisted" if receipt_parse_job_id else "manual",
+            "shares": shares,
+            "allocation_input": {
+                "direct_shares": shares,
+                "common_shares": [],
+            },
+        },
+    )
+    return response
+
+
+def build_test_pdf(lines: list[str]) -> bytes:
+    escaped_lines = [line.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)") for line in lines]
+    stream_lines = ["BT", "/F1 12 Tf", "50 760 Td"]
+    for index, line in enumerate(escaped_lines):
+        if index > 0:
+            stream_lines.append("0 -18 Td")
+        stream_lines.append(f"({line}) Tj")
+    stream_lines.append("ET")
+    stream = "\n".join(stream_lines).encode("latin-1", errors="replace")
+
+    objects = [
+        b"<< /Type /Catalog /Pages 2 0 R >>",
+        b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>",
+        b"<< /Length " + str(len(stream)).encode("ascii") + b" >>\nstream\n" + stream + b"\nendstream",
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+    ]
+
+    buffer = BytesIO()
+    buffer.write(b"%PDF-1.4\n")
+    offsets = [0]
+    for index, obj in enumerate(objects, start=1):
+        offsets.append(buffer.tell())
+        buffer.write(f"{index} 0 obj\n".encode("ascii"))
+        buffer.write(obj)
+        buffer.write(b"\nendobj\n")
+
+    xref_offset = buffer.tell()
+    buffer.write(f"xref\n0 {len(offsets)}\n".encode("ascii"))
+    buffer.write(b"0000000000 65535 f \n")
+    for offset in offsets[1:]:
+        buffer.write(f"{offset:010d} 00000 n \n".encode("ascii"))
+    buffer.write(
+        (
+            "trailer\n"
+            f"<< /Size {len(offsets)} /Root 1 0 R >>\n"
+            f"startxref\n{xref_offset}\n%%EOF"
+        ).encode("ascii")
+    )
+    return buffer.getvalue()
+
+
+def test_setup_can_only_run_once(client):
+    assert client.get("/api/setup/status").json() == {"initialized": False}
+    initialize_superadmin(client)
+    assert client.get("/api/setup/status").json() == {"initialized": True}
+    second_attempt = client.post(
+        "/api/setup/initialize",
+        json={"username": "admin2", "email": "admin2@example.com", "password": "password123"},
+    )
+    assert second_attempt.status_code == 409
+
+
+def test_user_email_is_optional(client):
+    initialize_superadmin(client)
+    response = client.post(
+        "/api/users",
+        json={"username": "alice", "password": "password123"},
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["email"] is None
+
+
+def test_current_user_can_update_profile_and_password(client):
+    initialize_superadmin(client)
+
+    profile_update = client.patch(
+        "/api/auth/me",
+        json={"username": "admin-renamed", "email": "admin@example.com"},
+    )
+    assert profile_update.status_code == 200, profile_update.text
+    assert profile_update.json()["username"] == "admin-renamed"
+    assert profile_update.json()["email"] == "admin@example.com"
+
+    invalid_password_change = client.patch(
+        "/api/auth/me",
+        json={"current_password": "wrong-password", "new_password": "newpassword123"},
+    )
+    assert invalid_password_change.status_code == 401
+
+    password_change = client.patch(
+        "/api/auth/me",
+        json={"current_password": "password123", "new_password": "newpassword123"},
+    )
+    assert password_change.status_code == 200, password_change.text
+
+    client.post("/api/auth/logout")
+    relogin = login(client, "admin-renamed", "newpassword123")
+    assert relogin["username"] == "admin-renamed"
+
+
+def test_superadmin_can_edit_other_users(client):
+    initialize_superadmin(client)
+    create_response = client.post(
+        "/api/users",
+        json={"username": "alice", "password": "password123"},
+    )
+    assert create_response.status_code == 200, create_response.text
+    user_id = create_response.json()["id"]
+
+    update_response = client.patch(
+        f"/api/users/{user_id}",
+        json={
+          "username": "alice-edited",
+          "email": "alice@example.com",
+          "password": "updatedpass123",
+        },
+    )
+    assert update_response.status_code == 200, update_response.text
+    payload = update_response.json()
+    assert payload["username"] == "alice-edited"
+    assert payload["email"] == "alice@example.com"
+
+    client.post("/api/auth/logout")
+    relogin = login(client, "alice-edited", "updatedpass123")
+    assert relogin["username"] == "alice-edited"
+
+
+def test_auth_is_required_for_ledgers(client):
+    response = client.get("/api/ledgers")
+    assert response.status_code == 401
+
+
+def test_expense_validation_and_balances(client):
+    initialize_superadmin(client)
+    ledger = create_ledger(client)
+    alice = create_member(client, ledger["id"], "Alice")
+    bob = create_member(client, ledger["id"], "Bob")
+
+    invalid = create_expense(
+        client,
+        ledger["id"],
+        alice["id"],
+        [
+            {"member_id": alice["id"], "amount_cents": 400},
+            {"member_id": bob["id"], "amount_cents": 400},
+        ],
+        note="Groceries",
+    )
+    assert invalid.status_code == 200
+
+    invalid_update = client.patch(
+        f"/api/ledgers/{ledger['id']}/expenses/{invalid.json()['id']}",
+        json={
+            "shares": [
+                {"member_id": alice["id"], "amount_cents": 400},
+                {"member_id": bob["id"], "amount_cents": 300},
+            ]
+        },
+    )
+    assert invalid_update.status_code == 200
+    assert invalid_update.json()["total_amount_cents"] == 700
+
+    valid = create_expense(
+        client,
+        ledger["id"],
+        alice["id"],
+        [
+            {"member_id": alice["id"], "amount_cents": 500},
+            {"member_id": bob["id"], "amount_cents": 500},
+        ],
+        note="Second groceries",
+    )
+    assert valid.status_code == 200, valid.text
+    assert valid.json()["expense_date"].endswith("Z")
+
+    balances = client.get(f"/api/ledgers/{ledger['id']}/balances")
+    assert balances.status_code == 200
+    rows = {row["member_name"]: row for row in balances.json()}
+    assert rows["Alice"]["balance_cents"] == 800
+    assert rows["Bob"]["balance_cents"] == -800
+
+
+def test_negative_shares_are_supported_in_single_payer_mode(client):
+    initialize_superadmin(client)
+    ledger = create_ledger(client)
+    alice = create_member(client, ledger["id"], "Alice")
+    bob = create_member(client, ledger["id"], "Bob")
+
+    response = create_expense(
+        client,
+        ledger["id"],
+        alice["id"],
+        [
+            {"member_id": alice["id"], "amount_cents": 500},
+            {"member_id": bob["id"], "amount_cents": -100},
+        ],
+        note="Bottle return offset",
+    )
+    assert response.status_code == 200, response.text
+    payload = response.json()
+    assert payload["total_amount_cents"] == 400
+    assert payload["payers"] == [
+        {
+            "id": payload["payers"][0]["id"],
+            "member_id": alice["id"],
+            "amount_cents": 400,
+        }
+    ]
+
+    balances = client.get(f"/api/ledgers/{ledger['id']}/balances")
+    assert balances.status_code == 200, balances.text
+    rows = {row["member_name"]: row for row in balances.json()}
+    assert rows["Alice"]["balance_cents"] == -100
+    assert rows["Bob"]["balance_cents"] == 100
+
+
+def test_multi_payer_expense_is_supported(client):
+    initialize_superadmin(client)
+    ledger = create_ledger(client)
+    alice = create_member(client, ledger["id"], "Alice")
+    bob = create_member(client, ledger["id"], "Bob")
+
+    response = create_expense(
+        client,
+        ledger["id"],
+        alice["id"],
+        [
+            {"member_id": alice["id"], "amount_cents": 500},
+            {"member_id": bob["id"], "amount_cents": 200},
+        ],
+        note="Groceries with pfand",
+        payer_mode="multi",
+        payers=[
+            {"member_id": alice["id"], "amount_cents": 400},
+            {"member_id": bob["id"], "amount_cents": 300},
+        ],
+    )
+    assert response.status_code == 200, response.text
+    payload = response.json()
+    assert payload["payer_mode"] == "multi"
+    assert [item["member_id"] for item in payload["payers"]] == [alice["id"], bob["id"]]
+    assert [item["amount_cents"] for item in payload["payers"]] == [400, 300]
+
+    balances = client.get(f"/api/ledgers/{ledger['id']}/balances")
+    assert balances.status_code == 200, balances.text
+    rows = {row["member_name"]: row for row in balances.json()}
+    assert rows["Alice"]["balance_cents"] == -100
+    assert rows["Bob"]["balance_cents"] == 100
+
+
+def test_expense_datetime_can_be_updated(client):
+    initialize_superadmin(client)
+    ledger = create_ledger(client)
+    alice = create_member(client, ledger["id"], "Alice")
+    bob = create_member(client, ledger["id"], "Bob")
+
+    expense = create_expense(
+        client,
+        ledger["id"],
+        alice["id"],
+        [
+            {"member_id": alice["id"], "amount_cents": 500},
+            {"member_id": bob["id"], "amount_cents": 500},
+        ],
+        note="Lunch",
+    )
+    assert expense.status_code == 200, expense.text
+
+    update_response = client.patch(
+        f"/api/ledgers/{ledger['id']}/expenses/{expense.json()['id']}",
+        json={
+            "expense_date": "2026-04-01T18:45:00Z",
+            "note": "Late lunch",
+        },
+    )
+    assert update_response.status_code == 200, update_response.text
+    assert update_response.json()["expense_date"] == "2026-04-01T18:45:00Z"
+    assert update_response.json()["note"] == "Late lunch"
+
+
+def test_ledger_member_can_only_be_deleted_without_related_records(client):
+    initialize_superadmin(client)
+    ledger = create_ledger(client)
+    alice = create_member(client, ledger["id"], "Alice")
+    bob = create_member(client, ledger["id"], "Bob")
+
+    delete_bob = client.delete(f"/api/ledgers/{ledger['id']}/members/{bob['id']}")
+    assert delete_bob.status_code == 200, delete_bob.text
+    assert delete_bob.json() == {"message": "成员已删除。"}
+
+    members_after_delete = client.get(f"/api/ledgers/{ledger['id']}/members")
+    assert members_after_delete.status_code == 200, members_after_delete.text
+    assert [member["name"] for member in members_after_delete.json()] == ["Alice"]
+
+    charlie = create_member(client, ledger["id"], "Charlie")
+
+    expense_response = create_expense(
+        client,
+        ledger["id"],
+        alice["id"],
+        [
+            {"member_id": alice["id"], "amount_cents": 500},
+            {"member_id": charlie["id"], "amount_cents": 200},
+        ],
+        note="Alice expense",
+    )
+    assert expense_response.status_code == 200, expense_response.text
+
+    delete_alice = client.delete(f"/api/ledgers/{ledger['id']}/members/{alice['id']}")
+    assert delete_alice.status_code == 409, delete_alice.text
+    assert delete_alice.json()["detail"] == "该成员已有相关账目，无法删除。"
+
+
+def test_expense_page_endpoint_supports_pagination_and_filters(client):
+    initialize_superadmin(client)
+    ledger = create_ledger(client)
+    alice = create_member(client, ledger["id"], "Alice")
+    bob = create_member(client, ledger["id"], "Bob")
+
+    for index in range(105):
+        response = create_expense(
+            client,
+            ledger["id"],
+            alice["id"],
+            [
+                {"member_id": alice["id"], "amount_cents": 100},
+                {"member_id": bob["id"], "amount_cents": 100},
+            ],
+            note=f"Expense {index}",
+        )
+        assert response.status_code == 200, response.text
+
+    first_page = client.get(f"/api/ledgers/{ledger['id']}/expenses/page")
+    assert first_page.status_code == 200, first_page.text
+    first_payload = first_page.json()
+    assert len(first_payload["items"]) == 100
+    assert first_payload["offset"] == 0
+    assert first_payload["limit"] == 100
+    assert first_payload["has_more"] is True
+    assert first_payload["next_offset"] == 100
+    assert first_payload["items"][0]["note"] == "Expense 104"
+
+    second_page = client.get(f"/api/ledgers/{ledger['id']}/expenses/page?offset=100")
+    assert second_page.status_code == 200, second_page.text
+    second_payload = second_page.json()
+    assert len(second_payload["items"]) == 5
+    assert second_payload["has_more"] is False
+    assert second_payload["next_offset"] is None
+
+    filtered_page = client.get(f"/api/ledgers/{ledger['id']}/expenses/page?keyword=expense%20104")
+    assert filtered_page.status_code == 200, filtered_page.text
+    filtered_payload = filtered_page.json()
+    assert [item["note"] for item in filtered_payload["items"]] == ["Expense 104"]
+
+
+def test_settlement_scope_hash_conflict(client):
+    initialize_superadmin(client)
+    ledger = create_ledger(client)
+    alice = create_member(client, ledger["id"], "Alice")
+    bob = create_member(client, ledger["id"], "Bob")
+    valid = create_expense(
+        client,
+        ledger["id"],
+        alice["id"],
+        [
+            {"member_id": alice["id"], "amount_cents": 600},
+            {"member_id": bob["id"], "amount_cents": 600},
+        ],
+        note="Dinner",
+    )
+    assert valid.status_code == 200
+
+    preview = client.post(f"/api/ledgers/{ledger['id']}/settlements/preview")
+    assert preview.status_code == 200
+    scope_hash = preview.json()["scope_hash"]
+
+    second_expense = create_expense(
+        client,
+        ledger["id"],
+        bob["id"],
+        [
+            {"member_id": alice["id"], "amount_cents": 300},
+            {"member_id": bob["id"], "amount_cents": 300},
+        ],
+        note="Supplies",
+    )
+    assert second_expense.status_code == 200
+
+    confirm = client.post(
+        f"/api/ledgers/{ledger['id']}/settlement-batches/confirm",
+        json={"scope_hash": scope_hash, "mode": "manual"},
+    )
+    assert confirm.status_code == 409
+
+
+def test_selected_expenses_can_be_previewed_and_confirmed(client):
+    initialize_superadmin(client)
+    ledger = create_ledger(client)
+    alice = create_member(client, ledger["id"], "Alice")
+    bob = create_member(client, ledger["id"], "Bob")
+
+    first_expense = create_expense(
+        client,
+        ledger["id"],
+        alice["id"],
+        [
+            {"member_id": alice["id"], "amount_cents": 600},
+            {"member_id": bob["id"], "amount_cents": 600},
+        ],
+        note="Dinner",
+    ).json()
+    second_expense = create_expense(
+        client,
+        ledger["id"],
+        bob["id"],
+        [
+            {"member_id": alice["id"], "amount_cents": 300},
+            {"member_id": bob["id"], "amount_cents": 300},
+        ],
+        note="Supplies",
+    ).json()
+
+    preview = client.post(
+        f"/api/ledgers/{ledger['id']}/settlements/preview",
+        json={"expense_ids": [first_expense["id"]]},
+    )
+    assert preview.status_code == 200, preview.text
+    preview_payload = preview.json()
+    assert preview_payload["expense_ids"] == [first_expense["id"]]
+
+    confirm = client.post(
+        f"/api/ledgers/{ledger['id']}/settlement-batches/confirm",
+        json={
+            "scope_hash": preview_payload["scope_hash"],
+            "mode": "manual",
+            "expense_ids": [first_expense["id"]],
+        },
+    )
+    assert confirm.status_code == 200, confirm.text
+    assert confirm.json()["expense_ids"] == [first_expense["id"]]
+
+    remaining_expenses = client.post(
+        f"/api/ledgers/{ledger['id']}/settlements/preview",
+        json={"expense_ids": [second_expense["id"]]},
+    )
+    assert remaining_expenses.status_code == 200
+    assert remaining_expenses.json()["expense_ids"] == [second_expense["id"]]
+
+
+def test_settlement_batch_detail_and_cancel(client):
+    initialize_superadmin(client)
+    ledger = create_ledger(client)
+    alice = create_member(client, ledger["id"], "Alice")
+    bob = create_member(client, ledger["id"], "Bob")
+
+    expense = create_expense(
+        client,
+        ledger["id"],
+        alice["id"],
+        [
+            {"member_id": alice["id"], "amount_cents": 600},
+            {"member_id": bob["id"], "amount_cents": 600},
+        ],
+        note="Dinner",
+    ).json()
+
+    preview = client.post(
+        f"/api/ledgers/{ledger['id']}/settlements/preview",
+        json={"expense_ids": [expense["id"]]},
+    ).json()
+    batch = client.post(
+        f"/api/ledgers/{ledger['id']}/settlement-batches/confirm",
+        json={
+            "scope_hash": preview["scope_hash"],
+            "mode": "manual",
+            "expense_ids": [expense["id"]],
+        },
+    )
+    assert batch.status_code == 200, batch.text
+    batch_id = batch.json()["id"]
+
+    detail = client.get(f"/api/ledgers/{ledger['id']}/settlement-batches/{batch_id}/detail-preview")
+    assert detail.status_code == 200, detail.text
+    assert detail.json()["expense_ids"] == [expense["id"]]
+
+    cancel = client.post(f"/api/ledgers/{ledger['id']}/settlement-batches/{batch_id}/cancel")
+    assert cancel.status_code == 200, cancel.text
+    assert cancel.json()["status"] == "cancelled"
+
+    available_again = client.post(
+        f"/api/ledgers/{ledger['id']}/settlements/preview",
+        json={"expense_ids": [expense["id"]]},
+    )
+    assert available_again.status_code == 200
+
+
+def test_receipt_upload_requires_manual_parse_start(client):
+    initialize_superadmin(client)
+    ledger = create_ledger(client)
+    file_stream = BytesIO(build_test_pdf(["TOTAL 12.34", "2026-04-01", "Sample Store"]))
+    response = client.post(
+        f"/api/ledgers/{ledger['id']}/attachments",
+        files={"file": ("sample_receipt.pdf", file_stream, "application/pdf")},
+    )
+    assert response.status_code == 200, response.text
+    payload = response.json()
+    attachment = payload["attachment"]
+    stored_path = Path(os.environ["BILLWEAVE_STORAGE_DIR"]) / attachment["file_path"]
+    assert stored_path.exists()
+    assert payload["receipt_job"] is None
+
+    jobs_response = client.get(f"/api/ledgers/{ledger['id']}/receipt-jobs")
+    assert jobs_response.status_code == 200
+    assert jobs_response.json() == []
+
+
+def test_receipt_upload_rejects_unsupported_file_types(client):
+    initialize_superadmin(client)
+    ledger = create_ledger(client)
+
+    response = client.post(
+        f"/api/ledgers/{ledger['id']}/attachments",
+        files={"file": ("sample_receipt.txt", BytesIO(b"plain text receipt"), "text/plain")},
+    )
+
+    assert response.status_code == 422, response.text
+    assert response.json()["detail"] == "仅支持上传 PDF 或图片类型的票据文件。"
+
+
+def test_attachment_parse_can_be_started_manually(client):
+    initialize_superadmin(client)
+    ledger = create_ledger(client)
+    upload_response = client.post(
+        f"/api/ledgers/{ledger['id']}/attachments",
+        files={"file": ("sample_receipt.pdf", BytesIO(build_test_pdf(["TOTAL 12.34", "2026-04-01", "Sample Store", "Apple 3,40"])), "application/pdf")},
+    )
+    assert upload_response.status_code == 200, upload_response.text
+    attachment_id = upload_response.json()["attachment"]["id"]
+
+    parse_response = client.post(f"/api/ledgers/{ledger['id']}/attachments/{attachment_id}/parse")
+    assert parse_response.status_code == 200, parse_response.text
+    payload = parse_response.json()
+    assert payload["attachment_id"] == attachment_id
+    assert payload["status"] == "done"
+    assert payload["parsed_result_json"]["items"]
+
+    repeated_parse = client.post(f"/api/ledgers/{ledger['id']}/attachments/{attachment_id}/parse")
+    assert repeated_parse.status_code == 200, repeated_parse.text
+    assert repeated_parse.json()["id"] == payload["id"]
+
+
+def test_lidl_ocr_rules_keep_rabatt_stop_at_total_and_merge_pfand_details(monkeypatch):
+    ocr_text = """LIDL
+
+Hüttenstraße 23 / Auf dem Dorn
+30165 Hannover
+
+EUR
+Möhren 1kg 1,19 A
+Lidl Plus Rabatt -8, 09
+Zwiebeln rot 0,99 A
+Lidl Plus Rabatt -8,08
+Preisvorteil -1,60
+Pfandrückgabe -1,75 A
+-7 Xx 0,25
+Pfandrückgabe -17,50 B
+-70 x 0,25
+zu zahlen 17,55
+Kreditkarte 17,55
+Gesamter Preisvorteil 4,98
+"""
+
+    monkeypatch.setattr("backend.app.services.parse_service._extract_image_text", lambda _path: ocr_text)
+
+    raw_text, parsed = parse_receipt_file(Path("bon/PNG-Bild.png"), "image/png")
+
+    assert "zu zahlen 17,55" in raw_text
+    assert parsed["total_amount_candidate"] == 17.55
+
+    names = [item["name"] for item in parsed["items"]]
+    assert "zu zahlen" not in names
+    assert "Kreditkarte" not in names
+    assert "7 x" not in names
+    assert "70 x" not in names
+
+    rabatt_items = [item for item in parsed["items"] if item["name"] == "Lidl Plus Rabatt"]
+    assert [item["amount_cents"] for item in rabatt_items] == [-9, -8]
+    assert all(item["kind"] == "discount" for item in rabatt_items)
+
+    preisvorteil = next(item for item in parsed["items"] if item["name"] == "Preisvorteil")
+    assert preisvorteil["kind"] == "discount"
+    assert preisvorteil["amount_cents"] == -160
+
+    pfand_refund_items = [item for item in parsed["items"] if item["name"] == "Pfandrückgabe"]
+    assert [item["detail"] for item in pfand_refund_items] == ["-7 x 0,25", "-70 x 0,25"]
+
+
+def test_expense_draft_lifecycle_and_delete_cleans_attachment(client):
+    initialize_superadmin(client)
+    ledger = create_ledger(client)
+
+    upload_response = client.post(
+        f"/api/ledgers/{ledger['id']}/attachments",
+        files={"file": ("sample_receipt.pdf", BytesIO(build_test_pdf(["TOTAL 12.34", "2026-04-01", "Sample Store", "Apple 3,40"])), "application/pdf")},
+    )
+    assert upload_response.status_code == 200, upload_response.text
+    attachment = upload_response.json()["attachment"]
+    stored_path = Path(os.environ["BILLWEAVE_STORAGE_DIR"]) / attachment["file_path"]
+    assert stored_path.exists()
+
+    parse_response = client.post(f"/api/ledgers/{ledger['id']}/attachments/{attachment['id']}/parse")
+    assert parse_response.status_code == 200, parse_response.text
+    receipt_job = parse_response.json()
+
+    create_draft_response = client.post(
+        f"/api/ledgers/{ledger['id']}/expense-drafts",
+        json={
+            "attachment_id": attachment["id"],
+            "receipt_parse_job_id": receipt_job["id"],
+            "payload_json": {
+                "payer_mode": "single",
+                "note": "Draft groceries",
+            },
+        },
+    )
+    assert create_draft_response.status_code == 200, create_draft_response.text
+    draft = create_draft_response.json()
+    assert draft["attachment_id"] == attachment["id"]
+    assert draft["receipt_parse_job_id"] == receipt_job["id"]
+    assert draft["payload_json"]["note"] == "Draft groceries"
+
+    list_response = client.get(f"/api/ledgers/{ledger['id']}/expense-drafts")
+    assert list_response.status_code == 200, list_response.text
+    assert [item["id"] for item in list_response.json()] == [draft["id"]]
+
+    detail_response = client.get(f"/api/ledgers/{ledger['id']}/expense-drafts/{draft['id']}")
+    assert detail_response.status_code == 200, detail_response.text
+    assert detail_response.json()["id"] == draft["id"]
+
+    update_response = client.patch(
+        f"/api/ledgers/{ledger['id']}/expense-drafts/{draft['id']}",
+        json={
+            "attachment_id": attachment["id"],
+            "receipt_parse_job_id": receipt_job["id"],
+            "payload_json": {
+                "payer_mode": "single",
+                "note": "Updated draft groceries",
+            },
+        },
+    )
+    assert update_response.status_code == 200, update_response.text
+    assert update_response.json()["payload_json"]["note"] == "Updated draft groceries"
+
+    delete_response = client.delete(f"/api/ledgers/{ledger['id']}/expense-drafts/{draft['id']}")
+    assert delete_response.status_code == 200, delete_response.text
+
+    drafts_response = client.get(f"/api/ledgers/{ledger['id']}/expense-drafts")
+    assert drafts_response.status_code == 200, drafts_response.text
+    assert drafts_response.json() == []
+
+    attachments_response = client.get(f"/api/ledgers/{ledger['id']}/attachments")
+    assert attachments_response.status_code == 200, attachments_response.text
+    assert attachments_response.json() == []
+    assert not stored_path.exists()
+
+
+def test_creating_draft_with_same_attachment_updates_existing_draft(client):
+    initialize_superadmin(client)
+    ledger = create_ledger(client)
+
+    upload_response = client.post(
+        f"/api/ledgers/{ledger['id']}/attachments",
+        files={"file": ("sample_receipt.pdf", BytesIO(build_test_pdf(["TOTAL 12.34", "2026-04-01", "Sample Store", "Apple 3,40"])), "application/pdf")},
+    )
+    assert upload_response.status_code == 200, upload_response.text
+    attachment = upload_response.json()["attachment"]
+
+    first_draft_response = client.post(
+        f"/api/ledgers/{ledger['id']}/expense-drafts",
+        json={
+            "attachment_id": attachment["id"],
+            "payload_json": {
+                "payer_mode": "single",
+                "note": "First draft",
+            },
+        },
+    )
+    assert first_draft_response.status_code == 200, first_draft_response.text
+    first_draft = first_draft_response.json()
+
+    second_draft_response = client.post(
+        f"/api/ledgers/{ledger['id']}/expense-drafts",
+        json={
+            "attachment_id": attachment["id"],
+            "payload_json": {
+                "payer_mode": "single",
+                "note": "Updated draft",
+            },
+        },
+    )
+    assert second_draft_response.status_code == 200, second_draft_response.text
+    second_draft = second_draft_response.json()
+
+    assert second_draft["id"] == first_draft["id"]
+    assert second_draft["payload_json"]["note"] == "Updated draft"
+
+    drafts_response = client.get(f"/api/ledgers/{ledger['id']}/expense-drafts")
+    assert drafts_response.status_code == 200, drafts_response.text
+    drafts = drafts_response.json()
+    assert len(drafts) == 1
+    assert drafts[0]["id"] == first_draft["id"]
+    assert drafts[0]["payload_json"]["note"] == "Updated draft"
+
+
+def test_expired_draft_cleanup_uses_updated_time_and_removes_attachment(client, db_session):
+    initialize_superadmin(client)
+    ledger = create_ledger(client, draft_auto_cleanup_enabled=True, draft_expiry_hours=1)
+
+    upload_response = client.post(
+        f"/api/ledgers/{ledger['id']}/attachments",
+        files={"file": ("draft_receipt.pdf", BytesIO(build_test_pdf(["TOTAL 12.34", "2026-04-01", "Sample Store"])), "application/pdf")},
+    )
+    assert upload_response.status_code == 200, upload_response.text
+    attachment = upload_response.json()["attachment"]
+    stored_path = Path(os.environ["BILLWEAVE_STORAGE_DIR"]) / attachment["file_path"]
+    assert stored_path.exists()
+
+    draft_response = client.post(
+        f"/api/ledgers/{ledger['id']}/expense-drafts",
+        json={
+            "attachment_id": attachment["id"],
+            "payload_json": {
+                "payer_mode": "single",
+                "note": "Old draft",
+            },
+        },
+    )
+    assert draft_response.status_code == 200, draft_response.text
+    draft_id = draft_response.json()["id"]
+
+    draft = db_session.get(ExpenseDraft, draft_id)
+    ledger_model = db_session.get(Ledger, ledger["id"])
+    assert draft is not None
+    assert ledger_model is not None
+    ledger_model.draft_auto_cleanup_enabled = True
+    ledger_model.draft_expiry_hours = 1
+    draft.updated_at = datetime.now(timezone.utc) - timedelta(hours=2)
+    db_session.commit()
+
+    removed = cleanup_expired_expense_drafts(db_session)
+    assert removed == 1
+
+    drafts_response = client.get(f"/api/ledgers/{ledger['id']}/expense-drafts")
+    assert drafts_response.status_code == 200, drafts_response.text
+    assert drafts_response.json() == []
+
+    attachments_response = client.get(f"/api/ledgers/{ledger['id']}/attachments")
+    assert attachments_response.status_code == 200, attachments_response.text
+    assert attachments_response.json() == []
+    assert not stored_path.exists()
+
+
+def test_creating_expense_from_draft_removes_draft(client):
+    initialize_superadmin(client)
+    ledger = create_ledger(client)
+    alice = create_member(client, ledger["id"], "Alice")
+    bob = create_member(client, ledger["id"], "Bob")
+
+    upload_response = client.post(
+        f"/api/ledgers/{ledger['id']}/attachments",
+        files={"file": ("sample_receipt.pdf", BytesIO(build_test_pdf(["TOTAL 12.34", "2026-04-01", "Sample Store", "Apple 3,40"])), "application/pdf")},
+    )
+    assert upload_response.status_code == 200, upload_response.text
+    attachment = upload_response.json()["attachment"]
+
+    parse_response = client.post(f"/api/ledgers/{ledger['id']}/attachments/{attachment['id']}/parse")
+    assert parse_response.status_code == 200, parse_response.text
+    receipt_job = parse_response.json()
+
+    draft_response = client.post(
+        f"/api/ledgers/{ledger['id']}/expense-drafts",
+        json={
+            "attachment_id": attachment["id"],
+            "receipt_parse_job_id": receipt_job["id"],
+            "payload_json": {
+                "payer_mode": "single",
+                "payer_member_id": alice["id"],
+                "expense_date": "2026-04-01T09:30:00Z",
+                "note": "Draft receipt expense",
+            },
+        },
+    )
+    assert draft_response.status_code == 200, draft_response.text
+    draft_id = draft_response.json()["id"]
+
+    create_response = client.post(
+        f"/api/ledgers/{ledger['id']}/expenses",
+        json={
+            "draft_id": draft_id,
+            "payer_mode": "single",
+            "payer_member_id": alice["id"],
+            "payers": [{"member_id": alice["id"], "amount_cents": 1000}],
+            "expense_date": "2026-04-01T09:30:00Z",
+            "note": "Saved from draft",
+            "attachment_id": attachment["id"],
+            "receipt_parse_job_id": receipt_job["id"],
+            "source_type": "receipt_assisted",
+            "shares": [
+                {"member_id": alice["id"], "amount_cents": 500},
+                {"member_id": bob["id"], "amount_cents": 500},
+            ],
+            "allocation_input": {
+                "direct_shares": [
+                    {"member_id": alice["id"], "amount_cents": 500},
+                    {"member_id": bob["id"], "amount_cents": 500},
+                ],
+                "common_shares": [],
+            },
+        },
+    )
+    assert create_response.status_code == 200, create_response.text
+    assert create_response.json()["attachment_id"] == attachment["id"]
+
+    drafts_response = client.get(f"/api/ledgers/{ledger['id']}/expense-drafts")
+    assert drafts_response.status_code == 200, drafts_response.text
+    assert drafts_response.json() == []
+
+
+def test_receipt_upload_uses_timestamped_stored_names(client):
+    initialize_superadmin(client)
+    ledger = create_ledger(client)
+
+    first_response = client.post(
+        f"/api/ledgers/{ledger['id']}/attachments",
+        files={"file": ("receipt.pdf", BytesIO(b"first"), "application/pdf")},
+    )
+    second_response = client.post(
+        f"/api/ledgers/{ledger['id']}/attachments",
+        files={"file": ("receipt.pdf", BytesIO(b"second"), "application/pdf")},
+    )
+
+    assert first_response.status_code == 200, first_response.text
+    assert second_response.status_code == 200, second_response.text
+
+    first_name = first_response.json()["attachment"]["stored_name"]
+    second_name = second_response.json()["attachment"]["stored_name"]
+
+    assert re.fullmatch(r"\d{8}T\d{6}\d{6}Z(?:_\d+)?\.pdf", first_name)
+    assert re.fullmatch(r"\d{8}T\d{6}\d{6}Z(?:_\d+)?\.pdf", second_name)
+    assert first_name != second_name
+
+
+def test_attachment_file_is_served_inline_for_preview(client):
+    initialize_superadmin(client)
+    ledger = create_ledger(client)
+
+    upload_response = client.post(
+        f"/api/ledgers/{ledger['id']}/attachments",
+        files={"file": ("receipt.pdf", BytesIO(b"%PDF-1.4 preview"), "application/pdf")},
+    )
+    assert upload_response.status_code == 200, upload_response.text
+    attachment_id = upload_response.json()["attachment"]["id"]
+
+    file_response = client.get(f"/api/ledgers/{ledger['id']}/attachments/{attachment_id}/file")
+    assert file_response.status_code == 200, file_response.text
+    assert file_response.headers["content-type"].startswith("application/pdf")
+    assert file_response.headers["content-disposition"].startswith("inline;")
+
+
+def test_deleting_expense_removes_bound_receipt_and_file(client):
+    initialize_superadmin(client)
+    ledger = create_ledger(client)
+    alice = create_member(client, ledger["id"], "Alice")
+    bob = create_member(client, ledger["id"], "Bob")
+
+    file_stream = BytesIO(build_test_pdf(["TOTAL 12.34", "2026-04-01", "Sample Store"]))
+    upload_response = client.post(
+        f"/api/ledgers/{ledger['id']}/attachments",
+        files={"file": ("sample_receipt.pdf", file_stream, "application/pdf")},
+    )
+    assert upload_response.status_code == 200, upload_response.text
+    upload_payload = upload_response.json()
+    attachment = upload_payload["attachment"]
+    stored_path = Path(os.environ["BILLWEAVE_STORAGE_DIR"]) / attachment["file_path"]
+    assert stored_path.exists()
+
+    expense = create_expense(
+        client,
+        ledger["id"],
+        alice["id"],
+        [
+            {"member_id": alice["id"], "amount_cents": 500},
+            {"member_id": bob["id"], "amount_cents": 500},
+        ],
+        note="Receipt-bound expense",
+        attachment_id=upload_payload["attachment"]["id"],
+    )
+    assert expense.status_code == 200, expense.text
+
+    delete_response = client.delete(f"/api/ledgers/{ledger['id']}/expenses/{expense.json()['id']}")
+    assert delete_response.status_code == 200, delete_response.text
+
+    attachments_response = client.get(f"/api/ledgers/{ledger['id']}/attachments")
+    assert attachments_response.status_code == 200
+    assert attachments_response.json() == []
+    assert not stored_path.exists()
+
+
+def test_deleting_ledger_removes_receipt_files(client):
+    initialize_superadmin(client)
+    ledger = create_ledger(client)
+    file_stream = BytesIO(build_test_pdf(["TOTAL 12.34", "2026-04-01", "Sample Store"]))
+    upload_response = client.post(
+        f"/api/ledgers/{ledger['id']}/attachments",
+        files={"file": ("sample_receipt.pdf", file_stream, "application/pdf")},
+    )
+    assert upload_response.status_code == 200, upload_response.text
+    attachment = upload_response.json()["attachment"]
+    stored_path = Path(os.environ["BILLWEAVE_STORAGE_DIR"]) / attachment["file_path"]
+    assert stored_path.exists()
+
+    delete_response = client.delete(f"/api/ledgers/{ledger['id']}")
+    assert delete_response.status_code == 200, delete_response.text
+    assert not stored_path.exists()
+
+    ledgers_response = client.get("/api/ledgers")
+    assert ledgers_response.status_code == 200
+    assert ledgers_response.json() == []
+
+
+def test_ledger_preferences_are_user_specific(client):
+    initialize_superadmin(client)
+    first = create_ledger(client)
+
+    second_response = client.post(
+        "/api/ledgers",
+        json={
+            "name": "Travel",
+            "currency": "CNY",
+            "settlement_mode": "manual",
+            "settlement_cycle": "manual",
+            "visible_users": [{"user_id": 1, "access_role": "manager"}],
+        },
+    )
+    assert second_response.status_code == 200, second_response.text
+    second = second_response.json()
+
+    archive_response = client.patch(
+        f"/api/ledgers/{first['id']}/preferences",
+        json={"is_archived": True},
+    )
+    assert archive_response.status_code == 200, archive_response.text
+    assert archive_response.json()["is_archived"] is True
+
+    pin_response = client.patch(
+        f"/api/ledgers/{second['id']}/preferences",
+        json={"is_pinned": True},
+    )
+    assert pin_response.status_code == 200, pin_response.text
+    assert pin_response.json()["is_pinned"] is True
+
+    ledgers_response = client.get("/api/ledgers")
+    assert ledgers_response.status_code == 200, ledgers_response.text
+    ledgers = ledgers_response.json()
+    assert [ledger["name"] for ledger in ledgers] == ["Travel", "Household"]
+    assert ledgers[0]["is_pinned"] is True
+    assert ledgers[0]["is_archived"] is False
+    assert ledgers[1]["is_archived"] is True
+
+    unarchive_response = client.patch(
+        f"/api/ledgers/{first['id']}/preferences",
+        json={"is_archived": False},
+    )
+    assert unarchive_response.status_code == 200, unarchive_response.text
+    assert unarchive_response.json()["is_archived"] is False
+
+
+def test_scheduled_settlement_draft_is_not_duplicated(client, db_session):
+    initialize_superadmin(client)
+    ledger = create_ledger(client, settlement_mode="scheduled", settlement_cycle="monthly", settlement_day=1)
+    alice = create_member(client, ledger["id"], "Alice")
+    bob = create_member(client, ledger["id"], "Bob")
+    valid = create_expense(
+        client,
+        ledger["id"],
+        alice["id"],
+        [
+            {"member_id": alice["id"], "amount_cents": 100000},
+            {"member_id": bob["id"], "amount_cents": 100000},
+        ],
+        note="Rent",
+    )
+    assert valid.status_code == 200
+
+    first = generate_due_draft_batches(db_session, today=date(2026, 4, 1))
+    second = generate_due_draft_batches(db_session, today=date(2026, 4, 1))
+    assert first == 1
+    assert second == 0
+
+    batches = client.get(f"/api/ledgers/{ledger['id']}/settlement-batches")
+    assert batches.status_code == 200
+    assert len(batches.json()) == 1
+    assert batches.json()[0]["status"] == "draft"

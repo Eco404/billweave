@@ -1,0 +1,48 @@
+from enum import StrEnum
+
+
+class AccessRole(StrEnum):
+    VIEWER = "viewer"
+    EDITOR = "editor"
+    MANAGER = "manager"
+
+
+class SettlementMode(StrEnum):
+    MANUAL = "manual"
+    SCHEDULED = "scheduled"
+
+
+class SettlementCycle(StrEnum):
+    MANUAL = "manual"
+    WEEKLY = "weekly"
+    MONTHLY = "monthly"
+    CUSTOM = "custom"
+
+
+class ExpenseSourceType(StrEnum):
+    MANUAL = "manual"
+    RECEIPT_ASSISTED = "receipt_assisted"
+
+
+class ExpensePayerMode(StrEnum):
+    SINGLE = "single"
+    MULTI = "multi"
+
+
+class ReceiptJobStatus(StrEnum):
+    QUEUED = "queued"
+    PROCESSING = "processing"
+    DONE = "done"
+    FAILED = "failed"
+
+
+class SettlementBatchStatus(StrEnum):
+    DRAFT = "draft"
+    CONFIRMED = "confirmed"
+    CANCELLED = "cancelled"
+
+
+class TransferStatus(StrEnum):
+    PENDING = "pending"
+    DONE = "done"
+    CANCELLED = "cancelled"
