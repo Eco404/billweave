@@ -5,6 +5,7 @@ import { Alert, Button, Empty, Space, Tag, Typography } from 'antd';
 import { api } from '../../api/client';
 import type { CurrentUser, User } from '../../api/types';
 import { formatDateTime } from '../../app/format';
+import { MobilePanelCard } from '../components/MobileCard';
 import { MobilePage } from '../components/MobilePage';
 import { useMobileNavigate } from '../navigation';
 
@@ -38,17 +39,17 @@ export function MobileUsersPage({ user }: MobileUsersPageProps) {
       }
     >
       {!user.is_superadmin ? (
-        <section className="mobile-surface-card mobile-panel">
+        <MobilePanelCard>
           <Alert type="error" message="仅超级管理员可访问用户管理。" />
-        </section>
+        </MobilePanelCard>
       ) : usersQuery.isLoading ? (
-        <section className="mobile-surface-card mobile-panel">
+        <MobilePanelCard>
           <Typography.Text type="secondary">正在加载用户列表...</Typography.Text>
-        </section>
+        </MobilePanelCard>
       ) : (usersQuery.data ?? []).length === 0 ? (
-        <section className="mobile-surface-card mobile-panel">
+        <MobilePanelCard>
           <Empty description="当前没有用户" image={Empty.PRESENTED_IMAGE_SIMPLE} />
-        </section>
+        </MobilePanelCard>
       ) : (
         <section className="mobile-stack">
           {(usersQuery.data ?? []).map((item) => (
@@ -58,7 +59,7 @@ export function MobileUsersPage({ user }: MobileUsersPageProps) {
                 <div className="mobile-simple-row-caption">{item.email || '未设置邮箱'}</div>
                 <Space size={[6, 6]} wrap>
                   <Tag color={item.is_superadmin ? 'gold' : 'default'}>
-                    {item.is_superadmin ? 'superadmin' : 'normal'}
+                    {item.is_superadmin ? 'super管理员' : '普通用户'}
                   </Tag>
                   <Tag color={item.is_active ? 'green' : 'default'}>{item.is_active ? '已启用' : '已停用'}</Tag>
                 </Space>

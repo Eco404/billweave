@@ -144,11 +144,6 @@ export function MobileUserFormPage({ user }: MobileUserFormPageProps) {
                 <Switch disabled={userQuery.data?.id === user.id} />
               </Form.Item>
             ) : null}
-            {isEditing ? (
-              <Typography.Text type="secondary">这里修改密码会直接生效，不需要验证原密码。</Typography.Text>
-            ) : (
-              <Typography.Text type="secondary">新建用户后可在账本中赋予可见权限或加入用户组。</Typography.Text>
-            )}
           </section>
         </Form>
       )}

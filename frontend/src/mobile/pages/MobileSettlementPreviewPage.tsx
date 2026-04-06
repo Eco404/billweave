@@ -1,13 +1,18 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Alert, Button, Checkbox, Empty, Space, Tag, Typography, message } from 'antd';
+import { Alert, Button, Empty, Space, Tag, Typography, message } from 'antd';
 import { useParams } from 'react-router-dom';
 
 import { api } from '../../api/client';
 import type { Expense, Ledger, LedgerMember, SettlementBatch, SettlementPreview } from '../../api/types';
-import { formatCents, formatDateTime } from '../../app/format';
-import { BalanceTag } from '../../components/BalanceTag';
 import { MobilePage } from '../components/MobilePage';
+import {
+  MobileBalancesCard,
+  MobileDetailLink,
+  MobileExpensePreviewCard,
+  MobileTransfersCard,
+} from '../components/MobileFinanceCards';
+import { MobilePanelCard, MobileSectionCard } from '../components/MobileCard';
 import {
   normalizeExpenseIds,
   sameExpenseIds,
@@ -15,14 +20,7 @@ import {
   useMobileNavigate,
   useMobileRouteState,
 } from '../navigation';
-import {
-  buildMemberNameMap,
-  canManageLedger,
-  canWriteLedger,
-  getExpenseDetailText,
-  getExpensePayerText,
-  sortExpensesNewestFirst,
-} from '../presentation';
+import { buildMemberNameMap, canManageLedger, canWriteLedger, sortExpensesNewestFirst } from '../presentation';
 
 interface SettlementPreviewPageState {
   selectedExpenseIds: number[];
@@ -38,21 +36,7 @@ const DEFAULT_PAGE_STATE: SettlementPreviewPageState = {
   expensesExpanded: false,
 };
 
-export function MobileSettlementPreviewPage() {
-  const { ledgerId } = useParams();
-  const navigate = useMobileNavigate();
-  const goBackToLedger = useMobileBack(ledgerId ? `/mobile/ledgers/${ledgerId}` : '/mobile/ledgers');
-  const queryClient = useQueryClient();
-  const [storedState, setStoredState] = useMobileRouteState<SettlementPreviewPageState>(
-    'settlement-preview',
-    DEFAULT_PAGE_STATE,
-  );
-  const [selectedExpenseIds, setSelectedExpenseIds] = useState<number[]>(storedState.selectedExpenseIds);
-  const [preview, setPreview] = useState<SettlementPreview | null>(storedState.preview);
-  const [confirmArmed, setConfirmArmed] = useState(storedState.confirmArmed);
-  const [expensesExpanded, setExpensesExpanded] = useState(storedState.expensesExpanded);
-  const initializedRef = useRef(false);
-
+function useLedgerPreviewContext(ledgerId?: string) {
   const ledgerQuery = useQuery({
     queryKey: ['ledger', ledgerId],
     queryFn: () => api.get<Ledger>(`/ledgers/${ledgerId}`),
@@ -71,14 +55,36 @@ export function MobileSettlementPreviewPage() {
     enabled: Boolean(ledgerId),
   });
 
-  const members = membersQuery.data ?? [];
-  const memberNameMap = useMemo(() => buildMemberNameMap(members), [members]);
-  const unsettledExpenses = useMemo(
-    () => sortExpensesNewestFirst((expensesQuery.data ?? []).filter((expense) => !expense.is_locked)),
-    [expensesQuery.data],
+  return {
+    ledger: ledgerQuery.data ?? null,
+    memberNameMap: buildMemberNameMap(membersQuery.data ?? []),
+    unsettledExpenses: useMemo(
+      () => sortExpensesNewestFirst((expensesQuery.data ?? []).filter((expense) => !expense.is_locked)),
+      [expensesQuery.data],
+    ),
+    isLoading: ledgerQuery.isLoading || membersQuery.isLoading || expensesQuery.isLoading,
+  };
+}
+
+export function MobileSettlementPreviewPage() {
+  const { ledgerId } = useParams();
+  const navigate = useMobileNavigate();
+  const goBack = useMobileBack(ledgerId ? `/mobile/ledgers/${ledgerId}` : '/mobile/ledgers');
+  const queryClient = useQueryClient();
+  const [storedState, setStoredState] = useMobileRouteState<SettlementPreviewPageState>(
+    'settlement-preview',
+    DEFAULT_PAGE_STATE,
   );
-  const canPreview = ledgerQuery.data ? canWriteLedger(ledgerQuery.data.current_user_role) : false;
-  const canConfirm = ledgerQuery.data ? canManageLedger(ledgerQuery.data.current_user_role) : false;
+  const [selectedExpenseIds, setSelectedExpenseIds] = useState<number[]>(storedState.selectedExpenseIds);
+  const [preview, setPreview] = useState<SettlementPreview | null>(storedState.preview);
+  const [confirmArmed, setConfirmArmed] = useState(storedState.confirmArmed);
+  const [expensesExpanded, setExpensesExpanded] = useState(storedState.expensesExpanded);
+  const initializedRef = useRef(false);
+
+  const { ledger, memberNameMap, unsettledExpenses, isLoading } = useLedgerPreviewContext(ledgerId);
+  const canPreview = ledger ? canWriteLedger(ledger.current_user_role) : false;
+  const canConfirm = ledger ? canManageLedger(ledger.current_user_role) : false;
+
   const previewMutation = useMutation({
     mutationFn: (expenseIds: number[]) =>
       api.post<SettlementPreview>(`/ledgers/${ledgerId}/settlements/preview`, { expense_ids: expenseIds }),
@@ -104,7 +110,7 @@ export function MobileSettlementPreviewPage() {
       await queryClient.invalidateQueries({ queryKey: ['expenses-page', ledgerId] });
       await queryClient.invalidateQueries({ queryKey: ['balances', ledgerId] });
       await queryClient.invalidateQueries({ queryKey: ['settlement-batches', ledgerId] });
-      goBackToLedger();
+      goBack();
     },
     onError: (error) => {
       message.error(error instanceof Error ? error.message : '确认结算失败');
@@ -121,12 +127,14 @@ export function MobileSettlementPreviewPage() {
   }, [confirmArmed, expensesExpanded, preview, selectedExpenseIds, setStoredState]);
 
   useEffect(() => {
-    if (expensesQuery.isLoading) {
+    if (isLoading) {
       return;
     }
 
     const availableIds = unsettledExpenses.map((expense) => expense.id);
-    const filteredSelectedIds = normalizeExpenseIds(selectedExpenseIds.filter((expenseId) => availableIds.includes(expenseId)));
+    const filteredSelectedIds = normalizeExpenseIds(
+      selectedExpenseIds.filter((expenseId) => availableIds.includes(expenseId)),
+    );
 
     if (!initializedRef.current) {
       initializedRef.current = true;
@@ -141,9 +149,7 @@ export function MobileSettlementPreviewPage() {
         return;
       }
 
-      const previewExpenseIds = normalizeExpenseIds(
-        (preview?.expense_ids ?? []).filter((expenseId) => availableIds.includes(expenseId)),
-      );
+      const previewExpenseIds = normalizeExpenseIds(preview?.expense_ids ?? []);
       if (!sameExpenseIds(previewExpenseIds, initialSelectedIds)) {
         previewMutation.mutate(initialSelectedIds);
       }
@@ -153,13 +159,14 @@ export function MobileSettlementPreviewPage() {
     if (!sameExpenseIds(filteredSelectedIds, selectedExpenseIds)) {
       setSelectedExpenseIds(filteredSelectedIds);
       setConfirmArmed(false);
+
       if (filteredSelectedIds.length === 0) {
         setPreview(null);
       } else {
         previewMutation.mutate(filteredSelectedIds);
       }
     }
-  }, [expensesQuery.isLoading, preview, previewMutation, selectedExpenseIds, unsettledExpenses]);
+  }, [isLoading, preview, previewMutation, selectedExpenseIds, unsettledExpenses]);
 
   const normalizedSelectedIds = normalizeExpenseIds(selectedExpenseIds);
   const normalizedPreviewIds = normalizeExpenseIds(preview?.expense_ids ?? []);
@@ -170,12 +177,9 @@ export function MobileSettlementPreviewPage() {
 
   const toggleExpense = (expenseId: number, checked: boolean) => {
     setConfirmArmed(false);
-    setSelectedExpenseIds((current) => {
-      if (checked) {
-        return normalizeExpenseIds([...current, expenseId]);
-      }
-      return current.filter((id) => id !== expenseId);
-    });
+    setSelectedExpenseIds((current) =>
+      checked ? normalizeExpenseIds([...current, expenseId]) : current.filter((id) => id !== expenseId),
+    );
   };
 
   const footerActions = canPreview ? (
@@ -223,11 +227,11 @@ export function MobileSettlementPreviewPage() {
     <MobilePage
       title="结算预览"
       leftMode="back"
-      backFallback={ledgerId ? `/mobile/ledgers/${ledgerId}/manage` : '/mobile/ledgers'}
+      backFallback={ledgerId ? `/mobile/ledgers/${ledgerId}` : '/mobile/ledgers'}
       stickyFooter={footerActions}
     >
       <div className="mobile-stack">
-        <section className="mobile-surface-card mobile-panel mobile-stack compact">
+        <MobilePanelCard compact>
           <div className="mobile-card-title">结算范围</div>
           <Space size={[8, 8]} wrap>
             <Tag color="cyan">{`已选 ${selectedExpenseIds.length} 笔`}</Tag>
@@ -238,107 +242,46 @@ export function MobileSettlementPreviewPage() {
               清空
             </Button>
           </Space>
-        </section>
+        </MobilePanelCard>
 
         {unsettledExpenses.length === 0 ? (
-          <section className="mobile-surface-card mobile-panel">
+          <MobilePanelCard>
             <Empty description="当前没有可结算账单" image={Empty.PRESENTED_IMAGE_SIMPLE} />
-          </section>
+          </MobilePanelCard>
         ) : (
-          <section className="mobile-surface-card">
-            <div className="mobile-section-header">
-              <div className="mobile-section-title">
-                <strong>待结算账单</strong>
-                <Typography.Text type="secondary">{`${unsettledExpenses.length} 笔`}</Typography.Text>
-              </div>
-              <button type="button" className="mobile-section-toggle" onClick={() => setExpensesExpanded((value) => !value)}>
-                {expensesExpanded ? '收起' : '展开'}
-              </button>
+          <MobileSectionCard
+            title="待结算账单"
+            count={<Typography.Text type="secondary">{`${unsettledExpenses.length} 笔`}</Typography.Text>}
+            expanded={expensesExpanded}
+            onToggle={() => setExpensesExpanded((value) => !value)}
+          >
+            <div className="mobile-stack compact">
+              {unsettledExpenses.map((expense) => (
+                <MobileExpensePreviewCard
+                  key={expense.id}
+                  expense={expense}
+                  memberNameMap={memberNameMap}
+                  selected={selectedExpenseIds.includes(expense.id)}
+                  onToggleSelected={(checked) => toggleExpense(expense.id, checked)}
+                  action={<MobileDetailLink onClick={() => navigate(`/mobile/ledgers/${ledgerId}/expenses/${expense.id}`)} />}
+                />
+              ))}
             </div>
-            {expensesExpanded ? (
-              <div className="mobile-section-body">
-                <div className="mobile-stack compact">
-                  {unsettledExpenses.map((expense) => (
-                    <div key={expense.id} className="mobile-subcard mobile-preview-card">
-                      <div className="mobile-preview-card-header">
-                        <div className="mobile-select-main">
-                          <Checkbox
-                            checked={selectedExpenseIds.includes(expense.id)}
-                            onChange={(event) => toggleExpense(expense.id, event.target.checked)}
-                          />
-                          <div className="mobile-select-content">
-                            <div className="mobile-select-title-row">
-                              <strong>{formatCents(expense.total_amount_cents)}</strong>
-                              <Typography.Text type="secondary">{formatDateTime(expense.expense_date)}</Typography.Text>
-                            </div>
-                            <div className="mobile-select-caption">{getExpensePayerText(expense, memberNameMap)}</div>
-                            <div className="mobile-select-caption">
-                              {getExpenseDetailText(expense, memberNameMap) || '无分摊条目'}
-                            </div>
-                            <div className="mobile-select-caption">{expense.note || '无备注'}</div>
-                          </div>
-                        </div>
-                        <div className="mobile-preview-card-actions">
-                          <Button
-                            type="link"
-                            onClick={() => navigate(`/mobile/ledgers/${ledgerId}/expenses/${expense.id}`)}
-                          >
-                            明细
-                          </Button>
-                        </div>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            ) : null}
-          </section>
+          </MobileSectionCard>
         )}
 
         {selectedExpenseIds.length === 0 ? <Alert type="warning" message="请至少选择一笔账单后再生成预览。" /> : null}
-        {isPreviewStale ? <Alert type="warning" message="账单选择已变化，请先点击“更新预览”。" /> : null}
-        {confirmArmed ? <Alert type="warning" message="确认后，选中的账单会被锁定为已结清状态。" /> : null}
+        {isPreviewStale ? <Alert type="warning" message="账单范围已变化，请先点击“更新预览”。" /> : null}
+        {confirmArmed ? <Alert type="warning" message="确认后，选中的账单会被锁定为已结算状态。" /> : null}
 
         {preview ? (
           <>
-            <section className="mobile-surface-card mobile-panel">
-              <div className="mobile-card-title">余额</div>
-              <div className="mobile-kv-list">
-                {preview.balances.map((balance) => (
-                  <div key={balance.member_id} className="mobile-kv-row">
-                    <div>
-                      <div className="mobile-kv-title">{balance.member_name}</div>
-                      <div className="mobile-kv-caption">
-                        已付 {formatCents(balance.paid_total_cents)} / 应承担 {formatCents(balance.owed_total_cents)}
-                      </div>
-                    </div>
-                    <BalanceTag balanceCents={balance.balance_cents} />
-                  </div>
-                ))}
-              </div>
-            </section>
-
-            <section className="mobile-surface-card mobile-panel">
-              <div className="mobile-card-title">转账建议</div>
-              {preview.transfers.length > 0 ? (
-                <div className="mobile-kv-list">
-                  {preview.transfers.map((transfer, index) => (
-                    <div key={`${transfer.from_member_id}-${transfer.to_member_id}-${transfer.amount_cents}-${index}`} className="mobile-kv-row">
-                      <div>
-                        <div className="mobile-kv-title">
-                          {(memberNameMap.get(transfer.from_member_id) ?? `成员 ${transfer.from_member_id}`) +
-                            ' -> ' +
-                            (memberNameMap.get(transfer.to_member_id) ?? `成员 ${transfer.to_member_id}`)}
-                        </div>
-                      </div>
-                      <div className="mobile-kv-value">{formatCents(transfer.amount_cents)}</div>
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <Typography.Text type="secondary">本次范围内无需转账。</Typography.Text>
-              )}
-            </section>
+            <MobileBalancesCard balances={preview.balances} />
+            <MobileTransfersCard
+              transfers={preview.transfers}
+              memberNameMap={memberNameMap}
+              emptyText="本次范围内无需转账。"
+            />
           </>
         ) : null}
       </div>

@@ -1,10 +1,12 @@
 import { LogoutOutlined, SettingOutlined, TeamOutlined, UserOutlined, WalletOutlined } from '@ant-design/icons';
 import { Button, Drawer, Typography } from 'antd';
-import { createContext, useContext, useMemo, useState } from 'react';
-import { Link, Outlet, useLocation } from 'react-router-dom';
+import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import type { Location } from 'react-router-dom';
+import { Link, useLocation, useNavigationType } from 'react-router-dom';
 
 import type { CurrentUser } from '../../api/types';
-import { useMobileNavigate } from '../navigation';
+import { consumePendingNavigationDirection, useMobileNavigate } from '../navigation';
+import { MobileShellRoutes } from './MobileShellRoutes';
 
 interface MobileShellProps {
   user: CurrentUser;
@@ -13,13 +15,68 @@ interface MobileShellProps {
 
 interface MobileShellContextValue {
   openDrawer: () => void;
+  activeLocationKey: string;
+  transitionDirection: 'forward' | 'back' | 'replace' | null;
+  transitionToken: number;
 }
 
 const MobileShellContext = createContext<MobileShellContextValue | null>(null);
+const MAX_STACK_PAGES = 24;
 
 function useCurrentLedgerId(pathname: string) {
   const match = pathname.match(/^\/mobile\/ledgers\/(\d+)/);
   return match?.[1] ?? null;
+}
+
+interface MobileShellStackEntry {
+  historyIndex: number;
+  key: string;
+  location: Location;
+}
+
+function getHistoryIndex() {
+  if (typeof window === 'undefined') {
+    return 0;
+  }
+
+  return typeof window.history.state?.idx === 'number' ? window.history.state.idx : 0;
+}
+
+function buildStackEntry(location: Location): MobileShellStackEntry {
+  return {
+    historyIndex: getHistoryIndex(),
+    key: location.key,
+    location,
+  };
+}
+
+function syncStack(
+  currentStack: MobileShellStackEntry[],
+  currentLocation: Location,
+  navigationType: ReturnType<typeof useNavigationType>,
+) {
+  const nextEntry = buildStackEntry(currentLocation);
+  const existingKeyIndex = currentStack.findIndex((entry) => entry.key === nextEntry.key);
+
+  if (existingKeyIndex >= 0) {
+    return currentStack.map((entry, index) => (index === existingKeyIndex ? nextEntry : entry)).slice(0, existingKeyIndex + 1);
+  }
+
+  const existingHistoryIndex = currentStack.findIndex((entry) => entry.historyIndex === nextEntry.historyIndex);
+  if (existingHistoryIndex >= 0) {
+    return [...currentStack.slice(0, existingHistoryIndex), nextEntry];
+  }
+
+  if (navigationType === 'REPLACE') {
+    return currentStack.length > 0 ? [...currentStack.slice(0, -1), nextEntry] : [nextEntry];
+  }
+
+  if (navigationType === 'POP') {
+    return [nextEntry];
+  }
+
+  const nextStack = [...currentStack, nextEntry];
+  return nextStack.length > MAX_STACK_PAGES ? nextStack.slice(nextStack.length - MAX_STACK_PAGES) : nextStack;
 }
 
 export function useMobileShell() {
@@ -32,9 +89,36 @@ export function useMobileShell() {
 
 export function MobileShell({ user, onLogout }: MobileShellProps) {
   const location = useLocation();
+  const navigationType = useNavigationType();
   const navigate = useMobileNavigate();
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [pageStack, setPageStack] = useState<MobileShellStackEntry[]>(() => [buildStackEntry(location)]);
+  const [transitionDirection, setTransitionDirection] = useState<'forward' | 'back' | 'replace' | null>(null);
+  const [transitionToken, setTransitionToken] = useState(0);
   const currentLedgerId = useCurrentLedgerId(location.pathname);
+  const hasSeenFirstLocationRef = useRef(false);
+
+  useEffect(() => {
+    setPageStack((currentStack) => syncStack(currentStack, location, navigationType));
+  }, [location.hash, location.key, location.pathname, location.search, navigationType]);
+
+  useEffect(() => {
+    if (!hasSeenFirstLocationRef.current) {
+      hasSeenFirstLocationRef.current = true;
+      return;
+    }
+
+    const pendingDirection = consumePendingNavigationDirection();
+    const nextDirection =
+      pendingDirection ?? (navigationType === 'POP' ? 'back' : navigationType === 'REPLACE' ? 'replace' : 'forward');
+
+    setTransitionDirection(nextDirection);
+    setTransitionToken((value) => value + 1);
+  }, [location.key, navigationType]);
+
+  useEffect(() => {
+    setDrawerOpen(false);
+  }, [location.key]);
 
   const menuItems = useMemo(
     () => [
@@ -67,7 +151,14 @@ export function MobileShell({ user, onLogout }: MobileShellProps) {
   );
 
   return (
-    <MobileShellContext.Provider value={{ openDrawer: () => setDrawerOpen(true) }}>
+    <MobileShellContext.Provider
+      value={{
+        openDrawer: () => setDrawerOpen(true),
+        activeLocationKey: location.key,
+        transitionDirection,
+        transitionToken,
+      }}
+    >
       <div className="mobile-shell">
         <Drawer
           open={drawerOpen}
@@ -119,7 +210,20 @@ export function MobileShell({ user, onLogout }: MobileShellProps) {
           </div>
         </Drawer>
 
-        <Outlet />
+        <div className="mobile-shell-stage">
+          {pageStack.map((entry, index) => {
+            const active = index === pageStack.length - 1;
+            return (
+              <div
+                key={entry.key}
+                className={`mobile-shell-layer${active ? ' active' : ' inactive'}`}
+                aria-hidden={!active}
+              >
+                <MobileShellRoutes location={entry.location} user={user} />
+              </div>
+            );
+          })}
+        </div>
       </div>
     </MobileShellContext.Provider>
   );

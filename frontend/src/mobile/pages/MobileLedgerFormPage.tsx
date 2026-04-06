@@ -318,7 +318,7 @@ export function MobileLedgerFormPage({ currentUserId, mode = 'settings' }: Mobil
               </section>
 
               <section className="mobile-surface-card mobile-panel mobile-stack compact">
-                <div className="mobile-card-title">可见用户</div>
+                <div className="mobile-card-title">账本对以下用户可见</div>
                 <Form.List name="visible_users">
                   {(fields, { add, remove }) => (
                     <div className="mobile-stack compact">

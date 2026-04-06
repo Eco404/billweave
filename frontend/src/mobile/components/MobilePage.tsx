@@ -4,8 +4,11 @@ import type { ReactNode } from 'react';
 import { useLayoutEffect, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 
-import { consumePendingNavigationDirection, useMobileBack } from '../navigation';
+import { useMobileBack } from '../navigation';
 import { useMobileShell } from '../layout/MobileShell';
+
+const MOBILE_PAGE_TRANSITIONS_ENABLED = true;
+const MOBILE_PAGE_TRANSITION_DURATION_MS = 320;
 
 interface MobilePageProps {
   title: string;
@@ -36,32 +39,32 @@ export function MobilePage({
   fullBleed = false,
   bodyClassName,
 }: MobilePageProps) {
-  const { openDrawer } = useMobileShell();
+  const { openDrawer, activeLocationKey, transitionDirection, transitionToken } = useMobileShell();
   const handleBack = useMobileBack(backFallback);
   const location = useLocation();
   const [transitionClass, setTransitionClass] = useState('');
   const hasStickyFooterSlot = stickyFooter !== undefined;
   const hasFloatingActionSlot = floatingAction !== undefined;
+  const isActive = activeLocationKey === location.key;
 
   useLayoutEffect(() => {
-    const direction = consumePendingNavigationDirection();
-    if (!direction || direction === 'replace') {
+    if (!MOBILE_PAGE_TRANSITIONS_ENABLED || !isActive || !transitionDirection || transitionDirection === 'replace') {
       setTransitionClass('');
       return;
     }
 
     const nextClass =
-      direction === 'back' ? 'mobile-page-transition-back' : 'mobile-page-transition-forward';
+      transitionDirection === 'back' ? 'mobile-page-transition-back' : 'mobile-page-transition-forward';
 
     setTransitionClass(nextClass);
     const timer = window.setTimeout(() => {
       setTransitionClass('');
-    }, 260);
+    }, MOBILE_PAGE_TRANSITION_DURATION_MS + 20);
 
     return () => {
       window.clearTimeout(timer);
     };
-  }, [location.key]);
+  }, [isActive, transitionDirection, transitionToken]);
 
   return (
     <div className={`mobile-page${transitionClass ? ` ${transitionClass}` : ''}`}>
@@ -88,11 +91,13 @@ export function MobilePage({
         </div>
       </header>
 
-      <main
-        className={`mobile-page-body${fullBleed ? ' full-bleed' : ''}${bodyClassName ? ` ${bodyClassName}` : ''}`}
-      >
-        {children}
-      </main>
+      <div className="mobile-page-scroll">
+        <main
+          className={`mobile-page-body${fullBleed ? ' full-bleed' : ''}${bodyClassName ? ` ${bodyClassName}` : ''}`}
+        >
+          {children}
+        </main>
+      </div>
 
       {hasStickyFooterSlot || hasFloatingActionSlot ? (
         <div className="mobile-page-overlay-scene">

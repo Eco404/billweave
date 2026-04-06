@@ -6,6 +6,7 @@ import {
 } from '@ant-design/icons';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button, DatePicker, Drawer, Empty, Input, Select, Typography } from 'antd';
+import dayjs from 'dayjs';
 import type { Dayjs } from 'dayjs';
 import { useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
@@ -45,23 +46,52 @@ interface DraftCardItem {
 interface LedgerViewPageState {
   draftsExpanded: boolean;
   expandedMonths: Record<string, boolean>;
+  searchOpen: boolean;
+  keyword: string;
+  payerMemberId: number | null;
+  lockedFilter: 'all' | 'locked' | 'unlocked';
+  dateFromIso: string | null;
+  dateToIso: string | null;
 }
 
 const DEFAULT_PAGE_STATE: LedgerViewPageState = {
   draftsExpanded: false,
   expandedMonths: {},
+  searchOpen: false,
+  keyword: '',
+  payerMemberId: null,
+  lockedFilter: 'all',
+  dateFromIso: null,
+  dateToIso: null,
 };
+
+function parseStoredDateBoundary(value: string | null) {
+  if (!value) {
+    return null;
+  }
+
+  const parsed = dayjs(value);
+  return parsed.isValid() ? parsed : null;
+}
+
+function buildStoredDateRange(dateFromIso: string | null, dateToIso: string | null): [Dayjs | null, Dayjs | null] | null {
+  const start = parseStoredDateBoundary(dateFromIso);
+  const end = parseStoredDateBoundary(dateToIso);
+  return start || end ? [start, end] : null;
+}
 
 export function MobileLedgerViewPage() {
   const { ledgerId } = useParams();
   const navigate = useMobileNavigate();
   const queryClient = useQueryClient();
   const [storedPageState, setStoredPageState] = useMobileRouteState<LedgerViewPageState>('ledger-view', DEFAULT_PAGE_STATE);
-  const [searchOpen, setSearchOpen] = useState(false);
-  const [keyword, setKeyword] = useState('');
-  const [payerMemberId, setPayerMemberId] = useState<number | undefined>(undefined);
-  const [lockedFilter, setLockedFilter] = useState<'all' | 'locked' | 'unlocked'>('all');
-  const [dateRange, setDateRange] = useState<[Dayjs | null, Dayjs | null] | null>(null);
+  const [searchOpen, setSearchOpen] = useState(storedPageState.searchOpen);
+  const [keyword, setKeyword] = useState(storedPageState.keyword);
+  const [payerMemberId, setPayerMemberId] = useState<number | undefined>(storedPageState.payerMemberId ?? undefined);
+  const [lockedFilter, setLockedFilter] = useState<'all' | 'locked' | 'unlocked'>(storedPageState.lockedFilter);
+  const [dateRange, setDateRange] = useState<[Dayjs | null, Dayjs | null] | null>(() =>
+    buildStoredDateRange(storedPageState.dateFromIso, storedPageState.dateToIso),
+  );
   const [expandedMonths, setExpandedMonths] = useState<Record<string, boolean>>(storedPageState.expandedMonths);
   const [toolsOpen, setToolsOpen] = useState(false);
   const [pendingToolsTarget, setPendingToolsTarget] = useState<string | null>(null);
@@ -254,8 +284,14 @@ export function MobileLedgerViewPage() {
     setStoredPageState({
       draftsExpanded,
       expandedMonths,
+      searchOpen,
+      keyword,
+      payerMemberId: payerMemberId ?? null,
+      lockedFilter,
+      dateFromIso,
+      dateToIso,
     });
-  }, [draftsExpanded, expandedMonths, setStoredPageState]);
+  }, [dateFromIso, dateToIso, draftsExpanded, expandedMonths, keyword, lockedFilter, payerMemberId, searchOpen, setStoredPageState]);
 
   useEffect(() => {
     setExpandedMonths((current) => {

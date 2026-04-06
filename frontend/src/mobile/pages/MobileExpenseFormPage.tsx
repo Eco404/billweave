@@ -15,7 +15,7 @@ import {
   message,
 } from 'antd';
 import dayjs, { type Dayjs } from 'dayjs';
-import { useParams, useSearchParams } from 'react-router-dom';
+import { useLocation, useParams, useSearchParams } from 'react-router-dom';
 
 import { api } from '../../api/client';
 import type {
@@ -37,9 +37,10 @@ import {
 } from '../../app/allocations';
 import { hydrateExpenseDraftPayload, serializeExpenseDraftPayload } from '../../app/expenseDrafts';
 import { centsToAmountNumber, formatCents, parseAmountToCents, parseApiDateTime } from '../../app/format';
-import { MobileReceiptParseAssistantPanel } from '../../components/ReceiptParseAssistant';
 import { MobilePage } from '../components/MobilePage';
+import { useMobileShell } from '../layout/MobileShell';
 import { useMobileBack, useMobileNavigate } from '../navigation';
+import { readMobileReceiptParseSession, writeMobileReceiptParseSession } from '../receiptParseSession';
 import { buildMemberNameMap, canWriteLedger } from '../presentation';
 
 interface DraftPayer {
@@ -99,17 +100,19 @@ function findLatestReceiptJobForAttachment(jobs: ReceiptJob[], attachmentId: num
 
 export function MobileExpenseFormPage() {
   const { ledgerId, expenseId } = useParams();
+  const location = useLocation();
   const [searchParams] = useSearchParams();
   const navigate = useMobileNavigate();
   const queryClient = useQueryClient();
+  const { activeLocationKey } = useMobileShell();
   const isEditing = Boolean(expenseId);
   const goBackAfterSave = useMobileBack(
     ledgerId ? (isEditing && expenseId ? `/mobile/ledgers/${ledgerId}/expenses/${expenseId}` : `/mobile/ledgers/${ledgerId}`) : '/mobile/ledgers',
   );
   const [form] = Form.useForm<ExpenseEditorFormValues>();
-  const [parseAssistantOpen, setParseAssistantOpen] = useState(false);
   const [sessionDraft, setSessionDraft] = useState<ExpenseDraft | null>(null);
   const seededDraftRef = useRef(false);
+  const lastAppliedParseSessionRef = useRef<number | null>(null);
 
   const draftAttachmentId = Number(searchParams.get('attachment_id') ?? '');
   const initialDraftAttachmentId = Number.isFinite(draftAttachmentId) && draftAttachmentId > 0 ? draftAttachmentId : null;
@@ -181,6 +184,8 @@ export function MobileExpenseFormPage() {
   const selectedAttachmentId = Form.useWatch('attachment_id', form);
   const selectedReceiptJobId = Form.useWatch('receipt_parse_job_id', form);
   const activeDraft = sessionDraft ?? draftQuery.data ?? null;
+  const isActivePage = activeLocationKey === location.key;
+  const parseSessionKey = location.key;
 
   useEffect(() => {
     seededDraftRef.current = false;
@@ -507,6 +512,37 @@ export function MobileExpenseFormPage() {
       form.setFieldValue('receipt_parse_job_id', undefined);
     }
   }, [form, selectedAttachment, selectedJob, selectedReceiptJobId]);
+
+  useEffect(() => {
+    if (!isActivePage) {
+      return;
+    }
+
+    const parseSession = readMobileReceiptParseSession(parseSessionKey);
+    if (!parseSession || parseSession.updated_at === lastAppliedParseSessionRef.current) {
+      return;
+    }
+    if (selectedAttachmentId && parseSession.attachment_id !== selectedAttachmentId) {
+      return;
+    }
+
+    form.setFieldValue('direct_shares', parseSession.direct_shares);
+    form.setFieldValue('common_shares', parseSession.common_shares);
+    form.setFieldValue('attachment_id', parseSession.attachment_id);
+    form.setFieldValue('receipt_parse_job_id', parseSession.receipt_parse_job_id ?? undefined);
+    lastAppliedParseSessionRef.current = parseSession.updated_at;
+
+    if (!initialExpense) {
+      const nextValues = {
+        ...(form.getFieldsValue(true) as ExpenseEditorFormValues),
+        direct_shares: parseSession.direct_shares,
+        common_shares: parseSession.common_shares,
+        attachment_id: parseSession.attachment_id,
+        receipt_parse_job_id: parseSession.receipt_parse_job_id ?? undefined,
+      };
+      void upsertDraft(nextValues);
+    }
+  }, [form, initialExpense, isActivePage, parseSessionKey, selectedAttachmentId]);
 
   const normalizedCurrentNote = watchedNote.trim().toLowerCase();
   const noteSuggestions: string[] = [];
@@ -910,7 +946,27 @@ export function MobileExpenseFormPage() {
                   </div>
                 </div>
                 <Space size="small" wrap>
-                  <Button type="primary" onClick={() => setParseAssistantOpen(true)} disabled={deleteReceiptMutation.isPending}>
+                  <Button
+                    type="primary"
+                    onClick={() => {
+                      if (!selectedAttachment) {
+                        return;
+                      }
+                      writeMobileReceiptParseSession(parseSessionKey, {
+                        attachment_id: selectedAttachment.id,
+                        receipt_parse_job_id: selectedJob?.id ?? null,
+                        direct_shares: watchedDirectShares,
+                        common_shares: watchedCommonShares,
+                        updated_at: Date.now(),
+                      });
+                      navigate(
+                        `/mobile/ledgers/${ledgerId}/attachments/${selectedAttachment.id}/parse?session_key=${encodeURIComponent(parseSessionKey)}${
+                          selectedJob?.id ? `&receipt_job_id=${selectedJob.id}` : ''
+                        }`,
+                      );
+                    }}
+                    disabled={deleteReceiptMutation.isPending}
+                  >
                     解析
                   </Button>
                   <Button href={buildAttachmentFileUrl(String(ledgerId), selectedAttachment.id)} target="_blank">
@@ -937,34 +993,6 @@ export function MobileExpenseFormPage() {
           </section>
         </Form>
       )}
-
-      <MobileReceiptParseAssistantPanel
-        mode="mobile"
-        open={parseAssistantOpen}
-        ledgerId={ledgerId ?? ''}
-        attachment={selectedAttachment}
-        receiptJob={selectedJob}
-        members={members}
-        directShares={watchedDirectShares}
-        commonShares={watchedCommonShares}
-        onClose={() => setParseAssistantOpen(false)}
-        onUpdate={(update) => {
-          if (update.directShares) {
-            form.setFieldValue('direct_shares', update.directShares);
-          }
-          if (update.commonShares) {
-            form.setFieldValue('common_shares', update.commonShares);
-          }
-          if (update.receiptJob?.status === 'done') {
-            form.setFieldValue('attachment_id', update.receiptJob.attachment_id);
-            form.setFieldValue('receipt_parse_job_id', update.receiptJob.id);
-          }
-          if (!initialExpense) {
-            const nextValues = form.getFieldsValue(true) as ExpenseEditorFormValues;
-            void upsertDraft(nextValues);
-          }
-        }}
-      />
     </MobilePage>
   );
 }

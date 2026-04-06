@@ -7,16 +7,17 @@ import {
 } from '@ant-design/icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button, Drawer, Empty, Input, Space, Tag, Typography } from 'antd';
-import { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 
 import { api } from '../../api/client';
 import type { CurrentUser, Ledger } from '../../api/types';
+import { MobilePanelCard, MobileSectionCard } from '../components/MobileCard';
 import { MobileFab } from '../components/MobileFab';
 import { MobilePage } from '../components/MobilePage';
-import { useMobileNavigate } from '../navigation';
 import { SwipeRow } from '../components/SwipeRow';
-import { canManageLedger, canWriteLedger } from '../presentation';
+import { useMobileNavigate } from '../navigation';
 import { getPreferredQuickEntryLedgerId, setPreferredQuickEntryLedgerId } from '../preferences';
+import { canManageLedger, canWriteLedger } from '../presentation';
 
 interface MobileLedgersPageProps {
   user: CurrentUser;
@@ -31,7 +32,7 @@ function sortLedgers(ledgers: Ledger[]) {
   });
 }
 
-export function MobileLedgersPage({ user }: MobileLedgersPageProps) {
+export function MobileLedgersPage({ user: _user }: MobileLedgersPageProps) {
   const navigate = useMobileNavigate();
   const queryClient = useQueryClient();
   const [searchOpen, setSearchOpen] = useState(false);
@@ -68,7 +69,7 @@ export function MobileLedgersPage({ user }: MobileLedgersPageProps) {
 
       return { previousLedgers };
     },
-    onError: async (_error, _variables, context) => {
+    onError: (_error, _variables, context) => {
       if (context?.previousLedgers) {
         queryClient.setQueryData(['ledgers'], context.previousLedgers);
       }
@@ -78,10 +79,9 @@ export function MobileLedgersPage({ user }: MobileLedgersPageProps) {
     },
   });
 
-  const ledgers = ledgersQuery.data ?? [];
   const normalizedKeyword = keyword.trim().toLowerCase();
   const filteredLedgers = sortLedgers(
-    ledgers.filter((ledger) => {
+    (ledgersQuery.data ?? []).filter((ledger) => {
       if (!normalizedKeyword) {
         return true;
       }
@@ -94,7 +94,6 @@ export function MobileLedgersPage({ user }: MobileLedgersPageProps) {
   const visibleLedgers = filteredLedgers.filter((ledger) => !ledger.is_archived);
   const archivedLedgers = filteredLedgers.filter((ledger) => ledger.is_archived);
   const writableLedgers = visibleLedgers.filter((ledger) => canWriteLedger(ledger.current_user_role));
-
   const preferredQuickEntryLedgerId = getPreferredQuickEntryLedgerId();
 
   const openQuickEntry = () => {
@@ -149,7 +148,7 @@ export function MobileLedgersPage({ user }: MobileLedgersPageProps) {
               ledger.settlement_mode === 'scheduled' ? (
                 <Tag color="purple">{ledger.settlement_cycle === 'weekly' ? '每周结算' : '每月结算'}</Tag>
               ) : (
-                <Tag color="default">手动结算</Tag>
+                <Tag>手动结算</Tag>
               )
             ) : null}
           </Space>
@@ -160,6 +159,7 @@ export function MobileLedgersPage({ user }: MobileLedgersPageProps) {
 
   return (
     <MobilePage
+      title="账本"
       floatingAction={
         <MobileFab
           draggable={false}
@@ -183,7 +183,6 @@ export function MobileLedgersPage({ user }: MobileLedgersPageProps) {
           <PlusOutlined />
         </MobileFab>
       }
-      title="账本"
       rightActions={
         <div className="mobile-toolbar-group">
           <Button
@@ -202,129 +201,105 @@ export function MobileLedgersPage({ user }: MobileLedgersPageProps) {
       }
     >
       {searchOpen ? (
-        <div className="mobile-surface-card mobile-panel">
-          <Input
-            allowClear
-            size="large"
-            placeholder="搜索账本"
-            value={keyword}
-            onChange={(event) => setKeyword(event.target.value)}
-          />
-        </div>
+        <MobilePanelCard>
+          <Input allowClear size="large" placeholder="搜索账本" value={keyword} onChange={(event) => setKeyword(event.target.value)} />
+        </MobilePanelCard>
       ) : null}
 
       <section className="mobile-stack">
         {ledgersQuery.isLoading ? (
-          <div className="mobile-surface-card mobile-panel">
+          <MobilePanelCard>
             <Typography.Text type="secondary">正在加载账本...</Typography.Text>
-          </div>
+          </MobilePanelCard>
         ) : visibleLedgers.length === 0 ? (
-          <div className="mobile-surface-card mobile-panel">
+          <MobilePanelCard>
             <Empty description="当前没有可用账本" image={Empty.PRESENTED_IMAGE_SIMPLE} />
-          </div>
+          </MobilePanelCard>
         ) : (
-          visibleLedgers.map((ledger) => {
-            return (
-              <SwipeRow
-                key={ledger.id}
-                actions={[
-                  {
-                    key: 'pin',
-                    icon: <PushpinOutlined />,
-                    label: ledger.is_pinned ? '取消置顶' : '置顶',
-                    onClick: () =>
-                      preferenceMutation.mutate({
-                        ledgerId: ledger.id,
-                        payload: { is_pinned: !ledger.is_pinned },
-                      }),
-                  },
-                  {
-                    key: 'archive',
-                    icon: <InboxOutlined />,
-                    label: '归档',
-                    tone: 'warning',
-                    onClick: () =>
-                      preferenceMutation.mutate({
-                        ledgerId: ledger.id,
-                        payload: { is_archived: true },
-                      }),
-                  },
-                  ...(canManageLedger(ledger.current_user_role)
-                    ? [
-                        {
-                          key: 'delete',
-                          icon: <DeleteOutlined />,
-                          label: '删除',
-                          tone: 'danger' as const,
-                          onClick: () => navigate(`/mobile/ledgers/${ledger.id}/delete`),
-                        },
-                      ]
-                    : []),
-                ]}
-              >
-                {renderLedgerRow(ledger)}
-              </SwipeRow>
-            );
-          })
+          visibleLedgers.map((ledger) => (
+            <SwipeRow
+              key={ledger.id}
+              actions={[
+                {
+                  key: 'pin',
+                  icon: <PushpinOutlined />,
+                  label: ledger.is_pinned ? '取消置顶' : '置顶',
+                  onClick: () =>
+                    preferenceMutation.mutate({
+                      ledgerId: ledger.id,
+                      payload: { is_pinned: !ledger.is_pinned },
+                    }),
+                },
+                {
+                  key: 'archive',
+                  icon: <InboxOutlined />,
+                  label: '归档',
+                  tone: 'warning',
+                  onClick: () =>
+                    preferenceMutation.mutate({
+                      ledgerId: ledger.id,
+                      payload: { is_archived: true },
+                    }),
+                },
+                ...(canManageLedger(ledger.current_user_role)
+                  ? [
+                      {
+                        key: 'delete',
+                        icon: <DeleteOutlined />,
+                        label: '删除',
+                        tone: 'danger' as const,
+                        onClick: () => navigate(`/mobile/ledgers/${ledger.id}/delete`),
+                      },
+                    ]
+                  : []),
+              ]}
+            >
+              {renderLedgerRow(ledger)}
+            </SwipeRow>
+          ))
         )}
       </section>
 
       {archivedLedgers.length > 0 ? (
-        <section className="mobile-surface-card">
-          <div className="mobile-section-header">
-            <div className="mobile-section-title">
-              <strong>已归档账本</strong>
-              <Typography.Text type="secondary">{archivedLedgers.length} 个</Typography.Text>
-            </div>
-            <button
-              type="button"
-              className="mobile-section-toggle"
-              onClick={() => setArchivedExpanded((value) => !value)}
+        <MobileSectionCard
+          title="已归档账本"
+          count={<Typography.Text type="secondary">{`${archivedLedgers.length} 个`}</Typography.Text>}
+          expanded={archivedExpanded}
+          onToggle={() => setArchivedExpanded((value) => !value)}
+          bodyClassName="mobile-archived-list"
+        >
+          {archivedLedgers.map((ledger) => (
+            <SwipeRow
+              key={ledger.id}
+              actions={[
+                {
+                  key: 'unarchive',
+                  icon: <InboxOutlined />,
+                  label: '取消归档',
+                  tone: 'warning',
+                  onClick: () =>
+                    preferenceMutation.mutate({
+                      ledgerId: ledger.id,
+                      payload: { is_archived: false },
+                    }),
+                },
+                ...(canManageLedger(ledger.current_user_role)
+                  ? [
+                      {
+                        key: 'delete',
+                        icon: <DeleteOutlined />,
+                        label: '删除',
+                        tone: 'danger' as const,
+                        onClick: () => navigate(`/mobile/ledgers/${ledger.id}/delete`),
+                      },
+                    ]
+                  : []),
+              ]}
             >
-              {archivedExpanded ? '收起' : '展开'}
-            </button>
-          </div>
-
-          {archivedExpanded ? (
-            <div className="mobile-section-body">
-              <div className="mobile-archived-list">
-                {archivedLedgers.map((ledger) => {
-                  return (
-                    <SwipeRow
-                      key={ledger.id}
-                      actions={[
-                        {
-                          key: 'unarchive',
-                          icon: <InboxOutlined />,
-                          label: '取消归档',
-                          tone: 'warning',
-                          onClick: () =>
-                            preferenceMutation.mutate({
-                              ledgerId: ledger.id,
-                              payload: { is_archived: false },
-                            }),
-                        },
-                        ...(canManageLedger(ledger.current_user_role)
-                          ? [
-                              {
-                                key: 'delete',
-                                icon: <DeleteOutlined />,
-                                label: '删除',
-                                tone: 'danger' as const,
-                                onClick: () => navigate(`/mobile/ledgers/${ledger.id}/delete`),
-                              },
-                            ]
-                          : []),
-                      ]}
-                    >
-                      {renderLedgerRow(ledger, true)}
-                    </SwipeRow>
-                  );
-                })}
-              </div>
-            </div>
-          ) : null}
-        </section>
+              {renderLedgerRow(ledger, true)}
+            </SwipeRow>
+          ))}
+        </MobileSectionCard>
       ) : null}
 
       <Drawer

@@ -117,7 +117,6 @@ export function AccountSettingsPage({ user }: AccountSettingsPageProps) {
       </Card>
 
       <Card className="page-card" title="修改密码">
-        <Alert type="info" showIcon message="修改密码需要先输入当前密码。" style={{ marginBottom: 16 }} />
         <Form form={passwordForm} layout="vertical" onFinish={(values) => passwordMutation.mutate(values)}>
           <Form.Item
             label="当前密码"
@@ -163,9 +162,6 @@ export function AccountSettingsPage({ user }: AccountSettingsPageProps) {
       </Card>
 
       <Card className="page-card" title="设备会话">
-        <Typography.Paragraph type="secondary">
-          保留当前设备登录状态，同时清除其他设备上的登录会话。
-        </Typography.Paragraph>
         <Space className="modal-actions">
           <Button loading={logoutOtherSessionsMutation.isPending} onClick={() => logoutOtherSessionsMutation.mutate()}>
             登出其他设备

@@ -51,6 +51,18 @@ function readSessionState<T>(key: string, fallback: T) {
   }
 }
 
+function writeSessionState(key: string, value: unknown) {
+  try {
+    sessionStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // Ignore storage failures on limited environments.
+  }
+}
+
+function getRouteStateStorageKey(scope: string, locationKey: string) {
+  return `${ROUTE_STATE_PREFIX}:${scope}:${locationKey}`;
+}
+
 export function useMobileNavigate(): MobileNavigate {
   const navigate = useNavigate();
 
@@ -86,15 +98,11 @@ export function useMobileBack(fallback?: To) {
 
 export function useMobileRouteState<T>(scope: string, initialValue: T): [T, Dispatch<SetStateAction<T>>] {
   const location = useLocation();
-  const storageKey = useMemo(() => `${ROUTE_STATE_PREFIX}:${scope}:${location.key}`, [location.key, scope]);
+  const storageKey = useMemo(() => getRouteStateStorageKey(scope, location.key), [location.key, scope]);
   const [state, setState] = useState<T>(() => readSessionState(storageKey, initialValue));
 
   useEffect(() => {
-    try {
-      sessionStorage.setItem(storageKey, JSON.stringify(state));
-    } catch {
-      // Ignore storage failures on limited environments.
-    }
+    writeSessionState(storageKey, state);
   }, [state, storageKey]);
 
   return [state, setState];

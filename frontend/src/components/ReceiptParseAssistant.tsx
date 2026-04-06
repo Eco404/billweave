@@ -1,4 +1,4 @@
-import { ArrowLeftOutlined, ReloadOutlined, SearchOutlined } from '@ant-design/icons';
+import { ReloadOutlined, SearchOutlined } from '@ant-design/icons';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Alert, Button, Checkbox, Empty, Input, InputNumber, Modal, Select, Space, Tag, Typography, message } from 'antd';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -36,6 +36,10 @@ interface ReceiptParseAssistantProps {
   commonShares: DraftCommonShare[];
   onUpdate: (update: ReceiptParseAssistantUpdate) => void;
   onClose: () => void;
+}
+
+interface ReceiptParseAssistantContentProps extends ReceiptParseAssistantProps {
+  hideFooter?: boolean;
 }
 
 interface AssignedReceiptItem extends AllocationSourceItem {
@@ -158,7 +162,7 @@ function collectAssignedItems(
   return assigned;
 }
 
-function ReceiptParseAssistantContent({
+export function ReceiptParseAssistantContent({
   mode,
   open,
   ledgerId,
@@ -169,7 +173,8 @@ function ReceiptParseAssistantContent({
   commonShares,
   onUpdate,
   onClose,
-}: ReceiptParseAssistantProps) {
+  hideFooter = false,
+}: ReceiptParseAssistantContentProps) {
   const queryClient = useQueryClient();
   const [editableItems, setEditableItems] = useState<EditableReceiptItem[]>([]);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
@@ -561,11 +566,13 @@ function ReceiptParseAssistantContent({
             </>
           ) : null}
 
-          <div className="receipt-parse-assistant__footer">
-            <Button type="primary" onClick={onClose}>
-              完成
-            </Button>
-          </div>
+          {hideFooter ? null : (
+            <div className="receipt-parse-assistant__footer">
+              <Button type="primary" onClick={onClose}>
+                完成
+              </Button>
+            </div>
+          )}
         </>
       )}
     </div>
@@ -585,29 +592,5 @@ export function ReceiptParseAssistantModal(props: ReceiptParseAssistantProps) {
     >
       <ReceiptParseAssistantContent {...props} />
     </Modal>
-  );
-}
-
-export function MobileReceiptParseAssistantPanel(props: ReceiptParseAssistantProps) {
-  if (!props.open) {
-    return null;
-  }
-
-  return (
-    <div className="mobile-receipt-parse-panel">
-      <div className="mobile-receipt-parse-panel__header">
-        <Button
-          className="mobile-icon-button"
-          shape="circle"
-          icon={<ArrowLeftOutlined />}
-          onClick={props.onClose}
-        />
-        <div className="mobile-receipt-parse-panel__title">票据解析</div>
-        <div className="mobile-receipt-parse-panel__spacer" />
-      </div>
-      <div className="mobile-receipt-parse-panel__body">
-        <ReceiptParseAssistantContent {...props} />
-      </div>
-    </div>
   );
 }

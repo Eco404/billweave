@@ -5,18 +5,17 @@ import { useParams } from 'react-router-dom';
 
 import { api } from '../../api/client';
 import type { Expense, Ledger, LedgerMember, SettlementBatch, SettlementPreview } from '../../api/types';
-import { formatCents, formatDateTime } from '../../app/format';
-import { BalanceTag } from '../../components/BalanceTag';
+import { formatDateTime } from '../../app/format';
 import { MobilePage } from '../components/MobilePage';
-import { useMobileNavigate, useMobileRouteState } from '../navigation';
 import {
-  buildMemberNameMap,
-  canManageLedger,
-  getBatchExpenseRangeText,
-  getExpenseDetailText,
-  getExpensePayerText,
-  sortExpensesNewestFirst,
-} from '../presentation';
+  MobileBalancesCard,
+  MobileDetailLink,
+  MobileExpensePreviewCard,
+  MobileTransfersCard,
+} from '../components/MobileFinanceCards';
+import { MobilePanelCard, MobileSectionCard } from '../components/MobileCard';
+import { useMobileNavigate, useMobileRouteState } from '../navigation';
+import { buildMemberNameMap, canManageLedger, getBatchExpenseRangeText, sortExpensesNewestFirst } from '../presentation';
 
 interface SettlementBatchDetailState {
   cancelArmed: boolean;
@@ -107,6 +106,7 @@ export function MobileSettlementBatchDetailPage() {
   );
   const memberNameMap = useMemo(() => buildMemberNameMap(membersQuery.data ?? []), [membersQuery.data]);
   const canCancel = ledgerQuery.data ? canManageLedger(ledgerQuery.data.current_user_role) : false;
+
   return (
     <MobilePage
       title="结算明细"
@@ -134,16 +134,16 @@ export function MobileSettlementBatchDetailPage() {
       }
     >
       {batchesQuery.isLoading || detailQuery.isLoading ? (
-        <div className="mobile-surface-card mobile-panel">
+        <MobilePanelCard>
           <Typography.Text type="secondary">正在加载结算明细...</Typography.Text>
-        </div>
+        </MobilePanelCard>
       ) : !batch ? (
-        <div className="mobile-surface-card mobile-panel">
+        <MobilePanelCard>
           <Empty description="未找到该结算批次" image={Empty.PRESENTED_IMAGE_SIMPLE} />
-        </div>
+        </MobilePanelCard>
       ) : (
         <div className="mobile-stack">
-          <section className="mobile-surface-card mobile-panel mobile-stack compact">
+          <MobilePanelCard compact>
             <div className="mobile-card-title">批次信息</div>
             <div className="mobile-kv-list">
               <div className="mobile-kv-row">
@@ -161,104 +161,42 @@ export function MobileSettlementBatchDetailPage() {
                 <div className="mobile-kv-value">{`${batch.expense_ids.length} 笔`}</div>
               </div>
             </div>
-          </section>
+          </MobilePanelCard>
 
           {cancelArmed ? <Alert type="warning" message="撤销后，相关账单会重新回到未结清状态。" /> : null}
 
-          <section className="mobile-surface-card">
-            <div className="mobile-section-header">
-              <div className="mobile-section-title">
-                <strong>包含账单</strong>
-                <Typography.Text type="secondary">{`${batchExpenses.length} 笔`}</Typography.Text>
+          <MobileSectionCard
+            title="包含账单"
+            count={<Typography.Text type="secondary">{`${batchExpenses.length} 笔`}</Typography.Text>}
+            expanded={includedExpensesExpanded}
+            onToggle={() => setIncludedExpensesExpanded((value) => !value)}
+          >
+            {batchExpenses.length > 0 ? (
+              <div className="mobile-stack compact">
+                {batchExpenses.map((expense) => (
+                  <MobileExpensePreviewCard
+                    key={expense.id}
+                    expense={expense}
+                    memberNameMap={memberNameMap}
+                    action={<MobileDetailLink onClick={() => navigate(`/mobile/ledgers/${ledgerId}/expenses/${expense.id}`)} />}
+                  />
+                ))}
               </div>
-              <button
-                type="button"
-                className="mobile-section-toggle"
-                onClick={() => setIncludedExpensesExpanded((value) => !value)}
-              >
-                {includedExpensesExpanded ? '收起' : '展开'}
-              </button>
-            </div>
-            {includedExpensesExpanded ? (
-              <div className="mobile-section-body">
-                {batchExpenses.length > 0 ? (
-                  <div className="mobile-stack compact">
-                    {batchExpenses.map((expense) => (
-                      <div key={expense.id} className="mobile-subcard mobile-preview-card">
-                        <div className="mobile-preview-card-header">
-                          <div className="mobile-select-content">
-                            <div className="mobile-select-title-row">
-                              <strong>{formatCents(expense.total_amount_cents)}</strong>
-                              <Typography.Text type="secondary">{formatDateTime(expense.expense_date)}</Typography.Text>
-                            </div>
-                            <div className="mobile-select-caption">{getExpensePayerText(expense, memberNameMap)}</div>
-                            <div className="mobile-select-caption">
-                              {getExpenseDetailText(expense, memberNameMap) || '无分摊条目'}
-                            </div>
-                            <div className="mobile-select-caption">{expense.note || '无备注'}</div>
-                          </div>
-                          <div className="mobile-preview-card-actions">
-                            <Button
-                              type="link"
-                              onClick={() => navigate(`/mobile/ledgers/${ledgerId}/expenses/${expense.id}`)}
-                            >
-                              明细
-                            </Button>
-                          </div>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                ) : (
-                  <Typography.Text type="secondary">没有可展示的账单。</Typography.Text>
-                )}
-              </div>
-            ) : null}
-          </section>
+            ) : (
+              <Typography.Text type="secondary">没有可展示的账单。</Typography.Text>
+            )}
+          </MobileSectionCard>
 
           {detailQuery.isError ? (
             <Alert type="error" message={detailQuery.error instanceof Error ? detailQuery.error.message : '加载失败'} />
           ) : detailQuery.data ? (
             <>
-              <section className="mobile-surface-card mobile-panel">
-                <div className="mobile-card-title">余额</div>
-                <div className="mobile-kv-list">
-                  {detailQuery.data.balances.map((balance) => (
-                    <div key={balance.member_id} className="mobile-kv-row">
-                      <div>
-                        <div className="mobile-kv-title">{balance.member_name}</div>
-                        <div className="mobile-kv-caption">
-                          已付 {formatCents(balance.paid_total_cents)} / 应承担 {formatCents(balance.owed_total_cents)}
-                        </div>
-                      </div>
-                      <BalanceTag balanceCents={balance.balance_cents} />
-                    </div>
-                  ))}
-                </div>
-              </section>
-
-              <section className="mobile-surface-card mobile-panel">
-                <div className="mobile-card-title">转账建议</div>
-                {detailQuery.data.transfers.length > 0 ? (
-                  <div className="mobile-kv-list">
-                    {detailQuery.data.transfers.map((transfer, index) => (
-                      <div
-                        key={`${transfer.from_member_id}-${transfer.to_member_id}-${transfer.amount_cents}-${index}`}
-                        className="mobile-kv-row"
-                      >
-                        <div className="mobile-kv-title">
-                          {(memberNameMap.get(transfer.from_member_id) ?? `成员 ${transfer.from_member_id}`) +
-                            ' -> ' +
-                            (memberNameMap.get(transfer.to_member_id) ?? `成员 ${transfer.to_member_id}`)}
-                        </div>
-                        <div className="mobile-kv-value">{formatCents(transfer.amount_cents)}</div>
-                      </div>
-                    ))}
-                  </div>
-                ) : (
-                  <Typography.Text type="secondary">该批次范围内无需转账。</Typography.Text>
-                )}
-              </section>
+              <MobileBalancesCard balances={detailQuery.data.balances} />
+              <MobileTransfersCard
+                transfers={detailQuery.data.transfers}
+                memberNameMap={memberNameMap}
+                emptyText="该批次范围内无需转账。"
+              />
             </>
           ) : null}
         </div>

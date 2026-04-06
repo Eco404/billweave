@@ -242,7 +242,7 @@ export function LedgerFormModal({
                 return (
                   <div key={field.key} className="inline-form-row">
                     <Form.Item
-                      label="可见用户"
+                      label="用户"
                       name={[field.name, 'user_id']}
                       rules={[{ required: true, message: '请选择用户' }]}
                     >

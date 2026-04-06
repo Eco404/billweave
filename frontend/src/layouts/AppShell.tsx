@@ -20,7 +20,7 @@ export function AppShell({ user, onLogout }: AppShellProps) {
     { key: '/settings', icon: <SettingOutlined />, label: <Link to="/settings">账号设置</Link> },
     ...(user.is_superadmin
       ? [
-          { key: '/users', icon: <UserOutlined />, label: <Link to="/users">用户</Link> },
+          { key: '/users', icon: <UserOutlined />, label: <Link to="/users">用户管理</Link> },
           { key: '/groups', icon: <TeamOutlined />, label: <Link to="/groups">用户组</Link> },
         ]
       : []),
