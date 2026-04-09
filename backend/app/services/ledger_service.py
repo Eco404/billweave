@@ -65,6 +65,48 @@ def _sync_visible_users(db: Session, ledger: Ledger, creator_id: int, assignment
             db.delete(access)
 
 
+def _validate_access_update_permissions(
+    db: Session,
+    ledger: Ledger,
+    actor: User,
+    assignments: list[dict[str, object]],
+) -> None:
+    actor_role = get_ledger_role(db, actor, ledger.id)
+    if actor_role != AccessRole.MANAGER:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Insufficient ledger permissions.")
+
+    if ledger.created_by_user_id == actor.id:
+        return
+
+    existing_access_by_user_id = {access.user_id: access.access_role for access in ledger.accesses}
+    next_access_by_user_id = {int(item["user_id"]): item["access_role"] for item in assignments}
+
+    actor_existing_role = existing_access_by_user_id.get(actor.id)
+    if actor_existing_role is None:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Ledger access denied.")
+
+    if next_access_by_user_id.get(actor.id) != actor_existing_role:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Managers cannot edit their own ledger access.",
+        )
+
+    for user_id, existing_role in existing_access_by_user_id.items():
+        if existing_role == AccessRole.MANAGER and next_access_by_user_id.get(user_id) != AccessRole.MANAGER:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Managers cannot edit other manager users.",
+            )
+
+    for user_id, next_role in next_access_by_user_id.items():
+        existing_role = existing_access_by_user_id.get(user_id)
+        if next_role == AccessRole.MANAGER and existing_role != AccessRole.MANAGER:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Only the ledger owner can assign manager access.",
+            )
+
+
 def _preference_for_user(ledger: Ledger, user_id: int) -> LedgerUserPreference | None:
     return next((item for item in ledger.preferences if item.user_id == user_id), None)
 
@@ -80,15 +122,13 @@ def _ledger_sort_key(ledger: Ledger, user_id: int) -> tuple[object, ...]:
 
 
 def list_ledgers(db: Session, user: User) -> list[Ledger]:
-    statement = select(Ledger).options(selectinload(Ledger.accesses), selectinload(Ledger.preferences)).order_by(Ledger.name)
-    if not user.is_superadmin:
-        statement = (
-            select(Ledger)
-            .join(LedgerUserAccess, LedgerUserAccess.ledger_id == Ledger.id)
-            .where(LedgerUserAccess.user_id == user.id)
-            .options(selectinload(Ledger.accesses), selectinload(Ledger.preferences))
-            .order_by(Ledger.name)
-        )
+    statement = (
+        select(Ledger)
+        .join(LedgerUserAccess, LedgerUserAccess.ledger_id == Ledger.id)
+        .where(LedgerUserAccess.user_id == user.id)
+        .options(selectinload(Ledger.accesses), selectinload(Ledger.preferences))
+        .order_by(Ledger.name)
+    )
     ledgers = list(db.scalars(statement).unique())
     ledgers.sort(key=lambda ledger: _ledger_sort_key(ledger, user.id))
     return ledgers
@@ -141,7 +181,9 @@ def update_ledger(db: Session, ledger_id: int, payload: LedgerUpdate) -> Ledger:
 
 def update_ledger_access(db: Session, ledger_id: int, actor: User, payload: LedgerAccessUpdate) -> Ledger:
     ledger = get_ledger_detail(db, ledger_id)
-    _sync_visible_users(db, ledger, actor.id, [item.model_dump() for item in payload.visible_users])
+    assignments = [item.model_dump() for item in payload.visible_users]
+    _validate_access_update_permissions(db, ledger, actor, assignments)
+    _sync_visible_users(db, ledger, ledger.created_by_user_id, assignments)
     ledger.updated_at = utcnow()
     db.commit()
     return get_ledger_detail(db, ledger_id)

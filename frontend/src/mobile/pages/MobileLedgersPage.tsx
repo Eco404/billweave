@@ -17,7 +17,7 @@ import { MobilePage } from '../components/MobilePage';
 import { SwipeRow } from '../components/SwipeRow';
 import { useMobileNavigate } from '../navigation';
 import { getPreferredQuickEntryLedgerId, setPreferredQuickEntryLedgerId } from '../preferences';
-import { canManageLedger, canWriteLedger } from '../presentation';
+import { canWriteLedger } from '../presentation';
 
 interface MobileLedgersPageProps {
   user: CurrentUser;
@@ -32,7 +32,7 @@ function sortLedgers(ledgers: Ledger[]) {
   });
 }
 
-export function MobileLedgersPage({ user: _user }: MobileLedgersPageProps) {
+export function MobileLedgersPage({ user }: MobileLedgersPageProps) {
   const navigate = useMobileNavigate();
   const queryClient = useQueryClient();
   const [searchOpen, setSearchOpen] = useState(false);
@@ -241,7 +241,7 @@ export function MobileLedgersPage({ user: _user }: MobileLedgersPageProps) {
                       payload: { is_archived: true },
                     }),
                 },
-                ...(canManageLedger(ledger.current_user_role)
+                ...(ledger.created_by_user_id === user.id
                   ? [
                       {
                         key: 'delete',
@@ -283,7 +283,7 @@ export function MobileLedgersPage({ user: _user }: MobileLedgersPageProps) {
                       payload: { is_archived: false },
                     }),
                 },
-                ...(canManageLedger(ledger.current_user_role)
+                ...(ledger.created_by_user_id === user.id
                   ? [
                       {
                         key: 'delete',

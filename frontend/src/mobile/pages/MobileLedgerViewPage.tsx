@@ -23,6 +23,7 @@ import {
   MOBILE_WEEKDAY_LABELS,
   buildMemberNameMap,
   canManageLedger,
+  canPreviewLedger,
   canWriteLedger,
   getExpenseDetailText,
   getExpensePayerText,
@@ -166,6 +167,7 @@ export function MobileLedgerViewPage() {
   const memberNameMap = useMemo(() => buildMemberNameMap(members), [members]);
   const canCreateOrEdit = ledger ? canWriteLedger(ledger.current_user_role) : false;
   const canEditLedger = ledger ? canManageLedger(ledger.current_user_role) : false;
+  const canPreviewSettlement = ledger ? canPreviewLedger(ledger.current_user_role) : false;
   const showDraftRemainingTime = ledger?.draft_auto_cleanup_enabled ?? true;
 
   const attachmentLatestJobMap = useMemo(() => {
@@ -356,13 +358,14 @@ export function MobileLedgerViewPage() {
       leftMode="back"
       backFallback="/mobile/ledgers"
       floatingAction={
-        <MobileFab
-          draggable={false}
-          disabled={!canCreateOrEdit}
-          onClick={() => navigate(`/mobile/ledgers/${ledgerId}/expenses/new`)}
-        >
-          <PlusOutlined />
-        </MobileFab>
+        canCreateOrEdit ? (
+          <MobileFab
+            draggable={false}
+            onClick={() => navigate(`/mobile/ledgers/${ledgerId}/expenses/new`)}
+          >
+            <PlusOutlined />
+          </MobileFab>
+        ) : null
       }
       rightActions={
         <div className="mobile-toolbar-group">
@@ -613,17 +616,18 @@ export function MobileLedgerViewPage() {
           <Typography.Title level={5} style={{ margin: 0 }}>
             账本操作
           </Typography.Title>
-          <button
-            type="button"
-            className="mobile-sheet-option"
-            disabled={!canEditLedger}
-            onClick={() => queueToolsNavigation(`/mobile/ledgers/${ledgerId}/edit`)}
-          >
-            <div className="mobile-sheet-option-main">
-              <div className="mobile-simple-row-title">账本设置</div>
-              <div className="mobile-simple-row-caption">修改账本信息、结算规则和可见用户</div>
-            </div>
-          </button>
+          {canEditLedger ? (
+            <button
+              type="button"
+              className="mobile-sheet-option"
+              onClick={() => queueToolsNavigation(`/mobile/ledgers/${ledgerId}/edit`)}
+            >
+              <div className="mobile-sheet-option-main">
+                <div className="mobile-simple-row-title">账本设置</div>
+                <div className="mobile-simple-row-caption">修改账本信息、结算规则和可见用户</div>
+              </div>
+            </button>
+          ) : null}
           <button
             type="button"
             className="mobile-sheet-option"
@@ -637,7 +641,7 @@ export function MobileLedgerViewPage() {
           <button
             type="button"
             className="mobile-sheet-option"
-            disabled={!canCreateOrEdit}
+            disabled={!canPreviewSettlement}
             onClick={() => queueToolsNavigation(`/mobile/ledgers/${ledgerId}/settlements/preview`)}
           >
             <div className="mobile-sheet-option-main">

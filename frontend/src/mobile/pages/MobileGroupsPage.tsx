@@ -1,91 +1,107 @@
-import { PlusOutlined, UsergroupAddOutlined } from '@ant-design/icons';
+import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Alert, Button, Empty, Space, Tag, Typography } from 'antd';
-import { useMemo } from 'react';
+import { Alert, Button, Empty, Tag, Typography } from 'antd';
+import { EditOutlined } from '@ant-design/icons';
+import { useNavigate } from 'react-router-dom';
 
 import { api } from '../../api/client';
-import type { CurrentUser, UserGroup, UserOption } from '../../api/types';
-import { formatUserLabel } from '../../app/format';
+import { formatPermissionGroup } from '../../app/format';
+import type { CurrentUser, PermissionGroupSummary } from '../../api/types';
 import { MobilePage } from '../components/MobilePage';
-import { useMobileNavigate } from '../navigation';
+import { MobilePanelCard, MobileSectionCard } from '../components/MobileCard';
 
 interface MobileGroupsPageProps {
   user: CurrentUser;
 }
 
+function permissionGroupColor(code: PermissionGroupSummary['code']) {
+  if (code === 'superadmin') {
+    return 'gold';
+  }
+  if (code === 'admin') {
+    return 'blue';
+  }
+  return 'default';
+}
+
 export function MobileGroupsPage({ user }: MobileGroupsPageProps) {
-  const navigate = useMobileNavigate();
+  const navigate = useNavigate();
+  const [expandedCodes, setExpandedCodes] = useState<string[]>([]);
 
   const groupsQuery = useQuery({
-    queryKey: ['groups'],
-    queryFn: () => api.get<UserGroup[]>('/user-groups'),
-    enabled: user.is_superadmin,
+    queryKey: ['permission-groups'],
+    queryFn: () => api.get<PermissionGroupSummary[]>('/user-groups'),
+    enabled: user.permission_group === 'superadmin',
   });
 
-  const usersQuery = useQuery({
-    queryKey: ['user-options'],
-    queryFn: () => api.get<UserOption[]>('/users/options'),
-    enabled: user.is_superadmin,
-  });
-
-  const userNameMap = useMemo(
-    () => new Map((usersQuery.data ?? []).map((item) => [item.id, formatUserLabel(item.username, item.email)])),
-    [usersQuery.data],
-  );
+  const toggleExpanded = (code: string) => {
+    setExpandedCodes((current) => (current.includes(code) ? current.filter((item) => item !== code) : [...current, code]));
+  };
 
   return (
-    <MobilePage
-      title="用户组"
-      leftMode="back"
-      backFallback="/mobile/ledgers"
-      rightActions={
-        user.is_superadmin ? (
-          <div className="mobile-toolbar-group">
-            <Button
-              className="mobile-icon-button"
-              shape="circle"
-              icon={<UsergroupAddOutlined />}
-              onClick={() => navigate('/mobile/groups/members/new')}
-            />
-            <Button
-              className="mobile-icon-button"
-              shape="circle"
-              icon={<PlusOutlined />}
-              onClick={() => navigate('/mobile/groups/new')}
-            />
-          </div>
-        ) : null
-      }
-    >
-      {!user.is_superadmin ? (
-        <section className="mobile-surface-card mobile-panel">
-          <Alert type="error" message="仅超级管理员可访问用户组管理。" />
-        </section>
-      ) : groupsQuery.isLoading || usersQuery.isLoading ? (
-        <section className="mobile-surface-card mobile-panel">
-          <Typography.Text type="secondary">正在加载用户组...</Typography.Text>
-        </section>
+    <MobilePage title="权限组" leftMode="back" backFallback="/mobile/ledgers">
+      {user.permission_group !== 'superadmin' ? (
+        <MobilePanelCard>
+          <Alert type="error" message="仅 superadmin 可以访问权限组管理。" />
+        </MobilePanelCard>
+      ) : groupsQuery.isLoading ? (
+        <MobilePanelCard>
+          <Typography.Text type="secondary">正在加载权限组...</Typography.Text>
+        </MobilePanelCard>
       ) : (groupsQuery.data ?? []).length === 0 ? (
-        <section className="mobile-surface-card mobile-panel">
-          <Empty description="当前没有用户组" image={Empty.PRESENTED_IMAGE_SIMPLE} />
-        </section>
+        <MobilePanelCard>
+          <Empty description="当前没有权限组" image={Empty.PRESENTED_IMAGE_SIMPLE} />
+        </MobilePanelCard>
       ) : (
         <section className="mobile-stack">
-          {(groupsQuery.data ?? []).map((group) => (
-            <section key={group.id} className="mobile-surface-card mobile-panel mobile-stack compact">
-              <div className="mobile-simple-row-title">{group.name}</div>
-              <div className="mobile-simple-row-caption">{group.description || '无说明'}</div>
-              {group.member_user_ids.length > 0 ? (
-                <Space size={[6, 6]} wrap>
-                  {group.member_user_ids.map((memberId) => (
-                    <Tag key={memberId}>{userNameMap.get(memberId) ?? memberId}</Tag>
-                  ))}
-                </Space>
-              ) : (
-                <Typography.Text type="secondary">当前没有成员。</Typography.Text>
-              )}
-            </section>
-          ))}
+          {(groupsQuery.data ?? []).map((group) => {
+            const expanded = expandedCodes.includes(group.code);
+            return (
+              <MobileSectionCard
+                key={group.code}
+                title={formatPermissionGroup(group.code)}
+                count={<Tag color={permissionGroupColor(group.code)}>{group.members.length} 人</Tag>}
+                expanded={expanded}
+                onToggle={() => toggleExpanded(group.code)}
+              >
+                <div className="mobile-stack compact">
+                  {group.description ? (
+                    <div className="mobile-groups-copy">
+                      <Typography.Text type="secondary">{group.description}</Typography.Text>
+                    </div>
+                  ) : null}
+                  {group.members.length > 0 ? (
+                    group.members.map((member) => (
+                      <div key={member.id} className="mobile-subcard">
+                        <div className="mobile-user-card">
+                          <div className="mobile-user-main">
+                            <div className="mobile-simple-row-title">{member.username}</div>
+                            <div className="mobile-simple-row-caption">{member.email || '未设置邮箱'}</div>
+                            <div className="mobile-inline-tags">
+                              <Tag color={member.is_active ? 'green' : 'default'}>
+                                {member.is_active ? '已启用' : '已停用'}
+                              </Tag>
+                            </div>
+                          </div>
+                          {member.permission_group !== 'superadmin' ? (
+                            <Button
+                              className="mobile-icon-button"
+                              icon={<EditOutlined />}
+                              onClick={() => navigate(`/mobile/users/${member.id}/edit`)}
+                            />
+                          ) : null}
+                        </div>
+                      </div>
+                    ))
+                  ) : (
+                    <div className="mobile-groups-copy">
+                      <Typography.Text type="secondary">当前没有成员</Typography.Text>
+                    </div>
+                  )}
+                </div>
+              </MobileSectionCard>
+            );
+          })}
         </section>
       )}
     </MobilePage>

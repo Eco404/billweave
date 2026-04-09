@@ -647,6 +647,10 @@ body::before {
   box-shadow: inset 0 0 0 1px var(--mobile-soft-border);
 }
 
+.mobile-groups-copy {
+  padding: 0 12px;
+}
+
 .mobile-subcard-with-floating-action {
   position: relative;
   padding-top: 46px;

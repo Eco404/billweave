@@ -1,5 +1,6 @@
 from datetime import datetime
 
+from backend.app.models.enums import AccessRole, PermissionGroup
 from backend.app.schemas.common import APIModel
 
 
@@ -8,7 +9,7 @@ class UserRead(APIModel):
     username: str
     email: str | None = None
     is_active: bool
-    is_superadmin: bool
+    permission_group: PermissionGroup
     created_at: datetime
     updated_at: datetime
     last_login_at: datetime | None = None
@@ -26,6 +27,7 @@ class UserCreate(APIModel):
     email: str | None = None
     password: str
     is_active: bool = True
+    permission_group: PermissionGroup = PermissionGroup.USER
 
 
 class UserStateUpdate(APIModel):
@@ -37,21 +39,28 @@ class UserUpdate(APIModel):
     email: str | None = None
     password: str | None = None
     is_active: bool | None = None
+    permission_group: PermissionGroup | None = None
 
 
-class UserGroupRead(APIModel):
-    id: int
-    name: str
+class PermissionGroupRead(APIModel):
+    code: PermissionGroup
+    label: str
     description: str | None = None
-    created_at: datetime
-    updated_at: datetime
     member_user_ids: list[int]
+    members: list["PermissionGroupMemberRead"]
 
 
-class UserGroupCreate(APIModel):
-    name: str
-    description: str | None = None
+class PermissionGroupMemberRead(APIModel):
+    id: int
+    username: str
+    email: str | None = None
+    is_active: bool
+    permission_group: PermissionGroup
 
 
-class UserGroupMemberCreate(APIModel):
-    user_id: int
+class UserManagedLedgerRead(APIModel):
+    ledger_id: int
+    ledger_name: str
+    currency: str
+    access_role: AccessRole
+    is_owner: bool

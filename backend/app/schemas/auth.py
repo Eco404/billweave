@@ -1,5 +1,6 @@
 from datetime import datetime
 
+from backend.app.models.enums import PermissionGroup
 from backend.app.schemas.common import APIModel
 
 
@@ -14,7 +15,7 @@ class CurrentUserResponse(APIModel):
     username: str
     email: str | None = None
     is_active: bool
-    is_superadmin: bool
+    permission_group: PermissionGroup
     last_login_at: datetime | None = None
 
 

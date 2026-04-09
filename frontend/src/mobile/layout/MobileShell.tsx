@@ -120,6 +120,9 @@ export function MobileShell({ user, onLogout }: MobileShellProps) {
     setDrawerOpen(false);
   }, [location.key]);
 
+  const canManageUsers = user.permission_group === 'superadmin' || user.permission_group === 'admin';
+  const canManagePermissionGroups = user.permission_group === 'superadmin';
+
   const menuItems = useMemo(
     () => [
       { key: '/mobile/ledgers', icon: <WalletOutlined />, label: '账本', to: '/mobile/ledgers' },
@@ -140,14 +143,12 @@ export function MobileShell({ user, onLogout }: MobileShellProps) {
             },
           ]
         : []),
-      ...(user.is_superadmin
-        ? [
-            { key: '/mobile/users', icon: <UserOutlined />, label: '用户管理', to: '/mobile/users' },
-            { key: '/mobile/groups', icon: <TeamOutlined />, label: '用户组', to: '/mobile/groups' },
-          ]
+      ...(canManageUsers ? [{ key: '/mobile/users', icon: <UserOutlined />, label: '用户管理', to: '/mobile/users' }] : []),
+      ...(canManagePermissionGroups
+        ? [{ key: '/mobile/groups', icon: <TeamOutlined />, label: '权限组', to: '/mobile/groups' }]
         : []),
     ],
-    [currentLedgerId, user.is_superadmin],
+    [canManagePermissionGroups, canManageUsers, currentLedgerId],
   );
 
   return (

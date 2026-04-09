@@ -7,6 +7,12 @@ class AccessRole(StrEnum):
     MANAGER = "manager"
 
 
+class PermissionGroup(StrEnum):
+    SUPERADMIN = "superadmin"
+    ADMIN = "admin"
+    USER = "user"
+
+
 class SettlementMode(StrEnum):
     MANUAL = "manual"
     SCHEDULED = "scheduled"

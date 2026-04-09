@@ -1,27 +1,16 @@
 from fastapi import APIRouter
+from fastapi import HTTPException, status
 
-from backend.app.api.deps import DBSession, SuperadminUser
-from backend.app.api.serializers import serialize_group
-from backend.app.schemas.user import UserGroupCreate, UserGroupMemberCreate, UserGroupRead
-from backend.app.services.user_service import add_group_member, create_group, list_groups
+from backend.app.api.deps import CurrentUser, DBSession
+from backend.app.models.enums import PermissionGroup
+from backend.app.schemas.user import PermissionGroupRead
+from backend.app.services.user_service import list_permission_groups
 
 router = APIRouter()
 
 
-@router.get("", response_model=list[UserGroupRead])
-def get_groups(db: DBSession, current_user: SuperadminUser) -> list[UserGroupRead]:
-    del current_user
-    return [serialize_group(group) for group in list_groups(db)]
-
-
-@router.post("", response_model=UserGroupRead)
-def post_group(payload: UserGroupCreate, db: DBSession, current_user: SuperadminUser) -> UserGroupRead:
-    del current_user
-    return serialize_group(create_group(db, payload))
-
-
-@router.post("/{group_id}/members", response_model=UserGroupRead)
-def post_group_member(group_id: int, payload: UserGroupMemberCreate, db: DBSession, current_user: SuperadminUser) -> UserGroupRead:
-    del current_user
-    return serialize_group(add_group_member(db, group_id, payload))
-
+@router.get("", response_model=list[PermissionGroupRead])
+def get_permission_groups(db: DBSession, current_user: CurrentUser) -> list[PermissionGroupRead]:
+    if current_user.permission_group != PermissionGroup.SUPERADMIN:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Super administrator permissions required.")
+    return list_permission_groups(db)

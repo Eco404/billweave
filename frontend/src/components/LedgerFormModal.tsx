@@ -27,24 +27,25 @@ interface LedgerFormModalProps {
 }
 
 function normalizeVisibleUsers(
-  currentUserId: number,
+  ownerUserId: number,
   initialVisibleUsers?: Array<{ user_id: number; access_role: AccessRole }>,
 ): Array<{ user_id: number; access_role: AccessRole }> {
   const byUserId = new Map<number, { user_id: number; access_role: AccessRole }>();
   (initialVisibleUsers ?? []).forEach((item) => {
     byUserId.set(item.user_id, { user_id: item.user_id, access_role: item.access_role });
   });
-  byUserId.set(currentUserId, { user_id: currentUserId, access_role: 'manager' });
+  byUserId.set(ownerUserId, { user_id: ownerUserId, access_role: 'manager' });
 
   return [
-    { user_id: currentUserId, access_role: 'manager' },
+    { user_id: ownerUserId, access_role: 'manager' },
     ...Array.from(byUserId.values())
-      .filter((item) => item.user_id !== currentUserId)
+      .filter((item) => item.user_id !== ownerUserId)
       .sort((left, right) => left.user_id - right.user_id),
   ];
 }
 
 function normalizeInitialValues(currentUserId: number, initialLedger?: Ledger | null): LedgerFormValues {
+  const ownerUserId = initialLedger?.created_by_user_id ?? currentUserId;
   if (initialLedger) {
     return {
       name: initialLedger.name,
@@ -55,7 +56,7 @@ function normalizeInitialValues(currentUserId: number, initialLedger?: Ledger | 
       settlement_day: initialLedger.settlement_day ?? undefined,
       draft_auto_cleanup_enabled: initialLedger.draft_auto_cleanup_enabled,
       draft_expiry_hours: initialLedger.draft_expiry_hours,
-      visible_users: normalizeVisibleUsers(currentUserId, initialLedger.visible_users),
+      visible_users: normalizeVisibleUsers(ownerUserId, initialLedger.visible_users),
     };
   }
 
@@ -67,7 +68,7 @@ function normalizeInitialValues(currentUserId: number, initialLedger?: Ledger | 
     settlement_day: undefined,
     draft_auto_cleanup_enabled: true,
     draft_expiry_hours: 24,
-    visible_users: normalizeVisibleUsers(currentUserId),
+    visible_users: normalizeVisibleUsers(ownerUserId),
   };
 }
 
@@ -82,6 +83,9 @@ export function LedgerFormModal({
   const [form] = Form.useForm<LedgerFormValues>();
   const settlementMode = Form.useWatch('settlement_mode', form);
   const settlementCycle = Form.useWatch('settlement_cycle', form);
+  const ownerUserId = initialLedger?.created_by_user_id ?? currentUserId;
+  const isLedgerOwner = !initialLedger || initialLedger.created_by_user_id === currentUserId;
+  const canAssignManagerRole = !initialLedger || isLedgerOwner;
 
   useEffect(() => {
     if (!open) {
@@ -106,7 +110,7 @@ export function LedgerFormModal({
 
   const saveMutation = useMutation({
     mutationFn: async (values: LedgerFormValues) => {
-      const visibleUsers = normalizeVisibleUsers(currentUserId, values.visible_users);
+      const visibleUsers = normalizeVisibleUsers(ownerUserId, values.visible_users);
       const payload = {
         name: values.name.trim(),
         currency: values.currency.trim().toUpperCase(),
@@ -218,25 +222,34 @@ export function LedgerFormModal({
           {(fields, { add, remove }) => (
             <div className="stack">
               {fields.map((field) => {
-                const rowUserId = form.getFieldValue(['visible_users', field.name, 'user_id']);
+                const rowUserId = form.getFieldValue(['visible_users', field.name, 'user_id']) as number | undefined;
+                const rowAccessRole = form.getFieldValue([
+                  'visible_users',
+                  field.name,
+                  'access_role',
+                ]) as AccessRole | undefined;
+                const isOwnerRow = rowUserId === ownerUserId;
                 const isCurrentUserRow = rowUserId === currentUserId;
+                const isProtectedManagerRow =
+                  Boolean(initialLedger) && !isLedgerOwner && (isCurrentUserRow || rowAccessRole === 'manager');
+                const isLockedRow = isOwnerRow || isProtectedManagerRow;
                 const selectedUserIds = (form.getFieldValue('visible_users') ?? [])
                   .map((item: { user_id?: number }) => item.user_id)
                   .filter((userId: number | undefined): userId is number => typeof userId === 'number');
 
                 const selectableUsers = userOptions
                   .filter((user) => {
-                    if (isCurrentUserRow) {
-                      return user.id === currentUserId;
+                    if (isLockedRow) {
+                      return user.id === rowUserId;
                     }
-                    if (user.id === currentUserId) {
+                    if (user.id === ownerUserId) {
                       return false;
                     }
                     return user.id === rowUserId || !selectedUserIds.includes(user.id);
                   })
-                  .map((user) => ({
-                    value: user.id,
-                    label: formatUserLabel(user.username, user.email),
+                  .map((option) => ({
+                    value: option.id,
+                    label: formatUserLabel(option.username, option.email),
                   }));
 
                 return (
@@ -246,7 +259,7 @@ export function LedgerFormModal({
                       name={[field.name, 'user_id']}
                       rules={[{ required: true, message: '请选择用户' }]}
                     >
-                      <Select disabled={isCurrentUserRow} style={{ width: 280 }} options={selectableUsers} />
+                      <Select disabled={isLockedRow} style={{ width: 280 }} options={selectableUsers} />
                     </Form.Item>
                     <Form.Item
                       label="权限"
@@ -254,18 +267,22 @@ export function LedgerFormModal({
                       rules={[{ required: true, message: '请选择权限' }]}
                     >
                       <Select
-                        disabled={isCurrentUserRow}
+                        disabled={isLockedRow}
                         style={{ width: 140 }}
                         options={[
                           { value: 'viewer', label: 'viewer' },
                           { value: 'editor', label: 'editor' },
-                          { value: 'manager', label: 'manager' },
+                          ...(canAssignManagerRole ? [{ value: 'manager', label: 'manager' }] : []),
                         ]}
                       />
                     </Form.Item>
-                    {isCurrentUserRow ? (
+                    {isOwnerRow ? (
                       <div className="fixed-access-note">
-                        <Tag color="blue">当前用户固定为 manager</Tag>
+                        <Tag color="blue">创建者固定为 manager</Tag>
+                      </div>
+                    ) : isProtectedManagerRow ? (
+                      <div className="fixed-access-note">
+                        <Tag color="blue">manager 不能编辑自己或其他 manager</Tag>
                       </div>
                     ) : (
                       <Button className="inline-row-button" onClick={() => remove(field.name)}>

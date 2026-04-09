@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Alert, Button, Form, Input, InputNumber, Select, Space, Switch, Tag, Typography, message } from 'antd';
+import { Alert, Button, Form, Input, InputNumber, Select, Switch, Tag, Typography, message } from 'antd';
 import { useParams } from 'react-router-dom';
 
 import { api } from '../../api/client';
@@ -9,11 +9,7 @@ import { formatCents, formatDateTime, formatUserLabel } from '../../app/format';
 import { BalanceTag } from '../../components/BalanceTag';
 import { MobilePage } from '../components/MobilePage';
 import { useMobileBack, useMobileNavigate } from '../navigation';
-import {
-  canManageLedger,
-  getBatchExpenseRangeText,
-  getBatchSortTime,
-} from '../presentation';
+import { canManageLedger, getBatchExpenseRangeText, getBatchSortTime } from '../presentation';
 
 interface LedgerFormValues {
   name: string;
@@ -32,24 +28,25 @@ interface MobileLedgerFormPageProps {
 }
 
 function normalizeVisibleUsers(
-  currentUserId: number,
+  ownerUserId: number,
   initialVisibleUsers?: Array<{ user_id: number; access_role: AccessRole }>,
 ): Array<{ user_id: number; access_role: AccessRole }> {
   const byUserId = new Map<number, { user_id: number; access_role: AccessRole }>();
   (initialVisibleUsers ?? []).forEach((item) => {
     byUserId.set(item.user_id, { user_id: item.user_id, access_role: item.access_role });
   });
-  byUserId.set(currentUserId, { user_id: currentUserId, access_role: 'manager' });
+  byUserId.set(ownerUserId, { user_id: ownerUserId, access_role: 'manager' });
 
   return [
-    { user_id: currentUserId, access_role: 'manager' },
+    { user_id: ownerUserId, access_role: 'manager' },
     ...Array.from(byUserId.values())
-      .filter((item) => item.user_id !== currentUserId)
+      .filter((item) => item.user_id !== ownerUserId)
       .sort((left, right) => left.user_id - right.user_id),
   ];
 }
 
 function normalizeInitialValues(currentUserId: number, initialLedger?: Ledger | null): LedgerFormValues {
+  const ownerUserId = initialLedger?.created_by_user_id ?? currentUserId;
   if (initialLedger) {
     return {
       name: initialLedger.name,
@@ -59,7 +56,7 @@ function normalizeInitialValues(currentUserId: number, initialLedger?: Ledger | 
       settlement_day: initialLedger.settlement_day ?? undefined,
       draft_auto_cleanup_enabled: initialLedger.draft_auto_cleanup_enabled,
       draft_expiry_hours: initialLedger.draft_expiry_hours,
-      visible_users: normalizeVisibleUsers(currentUserId, initialLedger.visible_users),
+      visible_users: normalizeVisibleUsers(ownerUserId, initialLedger.visible_users),
     };
   }
 
@@ -71,7 +68,7 @@ function normalizeInitialValues(currentUserId: number, initialLedger?: Ledger | 
     settlement_day: undefined,
     draft_auto_cleanup_enabled: true,
     draft_expiry_hours: 24,
-    visible_users: normalizeVisibleUsers(currentUserId),
+    visible_users: normalizeVisibleUsers(ownerUserId),
   };
 }
 
@@ -119,11 +116,15 @@ export function MobileLedgerFormPage({ currentUserId, mode = 'settings' }: Mobil
     enabled: Boolean(ledgerId),
   });
 
+  const initialLedger = ledgerQuery.data ?? null;
+  const ownerUserId = initialLedger?.created_by_user_id ?? currentUserId;
+  const isLedgerOwner = !initialLedger || initialLedger.created_by_user_id === currentUserId;
+  const canAssignManagerRole = !initialLedger || isLedgerOwner;
   const settlementMode = Form.useWatch('settlement_mode', form);
   const settlementCycle = Form.useWatch('settlement_cycle', form);
-  const initialLedger = ledgerQuery.data ?? null;
   const userOptions = userOptionsQuery.data ?? [];
   const canEditLedger = initialLedger ? canManageLedger(initialLedger.current_user_role) : true;
+  const canManageMembers = initialLedger ? canManageLedger(initialLedger.current_user_role) : true;
   const canCancelSettlement = initialLedger ? canManageLedger(initialLedger.current_user_role) : false;
   const showSettingsSections = !isEditing || mode === 'settings';
   const showManagementSections = isEditing && mode === 'manage';
@@ -138,7 +139,6 @@ export function MobileLedgerFormPage({ currentUserId, mode = 'settings' }: Mobil
       form.setFieldValue('settlement_day', undefined);
       return;
     }
-
     if (form.getFieldValue('settlement_cycle') === 'manual') {
       form.setFieldValue('settlement_cycle', 'weekly');
     }
@@ -146,7 +146,7 @@ export function MobileLedgerFormPage({ currentUserId, mode = 'settings' }: Mobil
 
   const saveMutation = useMutation({
     mutationFn: async (values: LedgerFormValues) => {
-      const visibleUsers = normalizeVisibleUsers(currentUserId, values.visible_users);
+      const visibleUsers = normalizeVisibleUsers(ownerUserId, values.visible_users);
       const payload = {
         name: values.name.trim(),
         currency: values.currency.trim().toUpperCase(),
@@ -182,11 +182,11 @@ export function MobileLedgerFormPage({ currentUserId, mode = 'settings' }: Mobil
       if (ledgerId) {
         await queryClient.invalidateQueries({ queryKey: ['ledger', ledgerId] });
       }
-        if (initialLedger) {
-          goBackAfterSave();
-        } else {
-          navigate(`/mobile/ledgers/${ledger.id}`, { replace: true });
-        }
+      if (initialLedger) {
+        goBackAfterSave();
+      } else {
+        navigate(`/mobile/ledgers/${ledger.id}`, { replace: true });
+      }
     },
     onError: (error) => {
       message.error(error instanceof Error ? error.message : '保存账本失败');
@@ -323,25 +323,30 @@ export function MobileLedgerFormPage({ currentUserId, mode = 'settings' }: Mobil
                   {(fields, { add, remove }) => (
                     <div className="mobile-stack compact">
                       {fields.map((field) => {
-                        const rowUserId = form.getFieldValue(['visible_users', field.name, 'user_id']);
+                        const rowUserId = form.getFieldValue(['visible_users', field.name, 'user_id']) as number | undefined;
+                        const rowAccessRole = form.getFieldValue(['visible_users', field.name, 'access_role']) as AccessRole | undefined;
+                        const isOwnerRow = rowUserId === ownerUserId;
                         const isCurrentUserRow = rowUserId === currentUserId;
+                        const isProtectedManagerRow =
+                          Boolean(initialLedger) && !isLedgerOwner && (isCurrentUserRow || rowAccessRole === 'manager');
+                        const isLockedRow = isOwnerRow || isProtectedManagerRow;
                         const selectedUserIds = (form.getFieldValue('visible_users') ?? [])
                           .map((item: { user_id?: number }) => item.user_id)
                           .filter((userId: number | undefined): userId is number => typeof userId === 'number');
 
                         const selectableUsers = userOptions
-                          .filter((user) => {
-                            if (isCurrentUserRow) {
-                              return user.id === currentUserId;
+                          .filter((option) => {
+                            if (isLockedRow) {
+                              return option.id === rowUserId;
                             }
-                            if (user.id === currentUserId) {
+                            if (option.id === ownerUserId) {
                               return false;
                             }
-                            return user.id === rowUserId || !selectedUserIds.includes(user.id);
+                            return option.id === rowUserId || !selectedUserIds.includes(option.id);
                           })
-                          .map((user) => ({
-                            value: user.id,
-                            label: formatUserLabel(user.username, user.email),
+                          .map((option) => ({
+                            value: option.id,
+                            label: formatUserLabel(option.username, option.email),
                           }));
 
                         return (
@@ -353,7 +358,7 @@ export function MobileLedgerFormPage({ currentUserId, mode = 'settings' }: Mobil
                                 rules={[{ required: true, message: '请选择用户' }]}
                                 style={{ marginBottom: 0 }}
                               >
-                                <Select disabled={isCurrentUserRow} options={selectableUsers} />
+                                <Select disabled={isLockedRow} options={selectableUsers} />
                               </Form.Item>
                               <Form.Item
                                 label="权限"
@@ -362,16 +367,18 @@ export function MobileLedgerFormPage({ currentUserId, mode = 'settings' }: Mobil
                                 style={{ marginBottom: 0 }}
                               >
                                 <Select
-                                  disabled={isCurrentUserRow}
+                                  disabled={isLockedRow}
                                   options={[
                                     { value: 'viewer', label: 'viewer' },
                                     { value: 'editor', label: 'editor' },
-                                    { value: 'manager', label: 'manager' },
+                                    ...(canAssignManagerRole ? [{ value: 'manager', label: 'manager' }] : []),
                                   ]}
                                 />
                               </Form.Item>
-                              {isCurrentUserRow ? (
-                                <Tag color="blue">当前用户固定为 manager</Tag>
+                              {isOwnerRow ? (
+                                <Tag color="blue">创建者固定为 manager</Tag>
+                              ) : isProtectedManagerRow ? (
+                                <Tag color="blue">manager 不能编辑自己或其他 manager</Tag>
                               ) : (
                                 <Button onClick={() => remove(field.name)}>移除</Button>
                               )}
@@ -391,41 +398,44 @@ export function MobileLedgerFormPage({ currentUserId, mode = 'settings' }: Mobil
 
           {showManagementSections ? (
             <>
-              <section className="mobile-surface-card mobile-panel mobile-stack compact">
-                <div className="mobile-section-heading">
-                  <div className="mobile-card-title">成员</div>
-                  <Button type="primary" disabled={!canEditLedger} onClick={() => navigate(`/mobile/ledgers/${ledgerId}/members/new`)}>
-                    添加成员
-                  </Button>
-                </div>
-                {(membersQuery.data ?? []).length > 0 ? (
-                  <div className="mobile-stack compact">
-                    {(membersQuery.data ?? []).map((member) => (
-                      <button
-                        key={member.id}
-                        type="button"
-                        className="mobile-simple-row"
-                        onClick={() => navigate(`/mobile/ledgers/${ledgerId}/members/${member.id}/edit`)}
-                      >
-                        <div className="mobile-simple-row-main">
-                          <div className="mobile-simple-row-title">{member.name}</div>
-                          <div className="mobile-simple-row-caption">
-                            {member.linked_user_id
-                              ? formatUserLabel(
-                                  userOptions.find((user) => user.id === member.linked_user_id)?.username ?? `用户 ${member.linked_user_id}`,
-                                  userOptions.find((user) => user.id === member.linked_user_id)?.email ?? null,
-                                )
-                              : '未关联系统用户'}
-                          </div>
-                        </div>
-                        <Tag color={member.is_active ? 'green' : 'default'}>{member.is_active ? '启用' : '停用'}</Tag>
-                      </button>
-                    ))}
+              {canManageMembers ? (
+                <section className="mobile-surface-card mobile-panel mobile-stack compact">
+                  <div className="mobile-section-heading">
+                    <div className="mobile-card-title">成员</div>
+                    <Button type="primary" onClick={() => navigate(`/mobile/ledgers/${ledgerId}/members/new`)}>
+                      添加成员
+                    </Button>
                   </div>
-                ) : (
-                  <Typography.Text type="secondary">当前还没有成员。</Typography.Text>
-                )}
-              </section>
+                  {(membersQuery.data ?? []).length > 0 ? (
+                    <div className="mobile-stack compact">
+                      {(membersQuery.data ?? []).map((member) => (
+                        <button
+                          key={member.id}
+                          type="button"
+                          className="mobile-simple-row"
+                          onClick={() => navigate(`/mobile/ledgers/${ledgerId}/members/${member.id}/edit`)}
+                        >
+                          <div className="mobile-simple-row-main">
+                            <div className="mobile-simple-row-title">{member.name}</div>
+                            <div className="mobile-simple-row-caption">
+                              {member.linked_user_id
+                                ? formatUserLabel(
+                                    userOptions.find((option) => option.id === member.linked_user_id)?.username ??
+                                      `用户 ${member.linked_user_id}`,
+                                    userOptions.find((option) => option.id === member.linked_user_id)?.email ?? null,
+                                  )
+                                : '未关联系统用户'}
+                            </div>
+                          </div>
+                          <Tag color={member.is_active ? 'green' : 'default'}>{member.is_active ? '启用' : '停用'}</Tag>
+                        </button>
+                      ))}
+                    </div>
+                  ) : (
+                    <Typography.Text type="secondary">当前还没有成员。</Typography.Text>
+                  )}
+                </section>
+              ) : null}
 
               <section className="mobile-surface-card mobile-panel mobile-stack compact">
                 <div className="mobile-card-title">当前余额</div>

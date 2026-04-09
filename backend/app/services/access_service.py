@@ -21,8 +21,6 @@ def get_ledger(db: Session, ledger_id: int) -> Ledger:
 
 
 def get_ledger_role(db: Session, user: User, ledger_id: int) -> AccessRole:
-    if user.is_superadmin:
-        return AccessRole.MANAGER
     access = db.scalar(
         select(LedgerUserAccess).where(
             LedgerUserAccess.ledger_id == ledger_id,
@@ -41,3 +39,9 @@ def require_ledger_role(db: Session, user: User, ledger_id: int, minimum_role: A
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Insufficient ledger permissions.")
     return actual_role
 
+
+def require_ledger_owner(db: Session, user: User, ledger_id: int) -> Ledger:
+    ledger = get_ledger(db, ledger_id)
+    if ledger.created_by_user_id != user.id:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only the ledger owner can delete this ledger.")
+    return ledger

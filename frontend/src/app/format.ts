@@ -1,5 +1,7 @@
 import dayjs from 'dayjs';
 
+import type { PermissionGroup } from '../api/types';
+
 export function normalizeApiDateTime(value: string): string {
   return /(?:Z|[+-]\d{2}:\d{2})$/.test(value) ? value : `${value}Z`;
 }
@@ -41,6 +43,16 @@ export function formatDate(value: string | null | undefined): string {
 
 export function formatUserLabel(username: string, email: string | null): string {
   return email ? `${username} (${email})` : username;
+}
+
+export function formatPermissionGroup(value: PermissionGroup): string {
+  if (value === 'superadmin') {
+    return 'superadmin';
+  }
+  if (value === 'admin') {
+    return 'admin';
+  }
+  return 'user';
 }
 
 export function formatDraftRemainingTime(

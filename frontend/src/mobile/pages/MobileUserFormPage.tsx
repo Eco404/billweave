@@ -1,12 +1,12 @@
 import { useEffect } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Alert, Button, Form, Input, Switch, Typography, message } from 'antd';
+import { Alert, Button, Empty, Form, Input, Select, Switch, Tag, Typography, message } from 'antd';
 import { useParams } from 'react-router-dom';
 
 import { api } from '../../api/client';
-import type { CurrentUser, User } from '../../api/types';
+import type { CurrentUser, PermissionGroup, User, UserManagedLedger } from '../../api/types';
 import { MobilePage } from '../components/MobilePage';
-import { useMobileNavigate } from '../navigation';
+import { useMobileBack } from '../navigation';
 
 interface MobileUserFormPageProps {
   user: CurrentUser;
@@ -17,19 +17,28 @@ interface UserFormValues {
   email?: string;
   password?: string;
   is_active?: boolean;
+  permission_group?: PermissionGroup;
 }
 
 export function MobileUserFormPage({ user }: MobileUserFormPageProps) {
   const { userId } = useParams();
   const isEditing = Boolean(userId);
-  const navigate = useMobileNavigate();
+  const canManageUsers = user.permission_group === 'superadmin' || user.permission_group === 'admin';
+  const canAssignAdmin = user.permission_group === 'superadmin';
+  const goBackAfterSave = useMobileBack('/mobile/users');
   const queryClient = useQueryClient();
   const [form] = Form.useForm<UserFormValues>();
 
   const userQuery = useQuery({
     queryKey: ['user', userId],
-    queryFn: () => api.get<User[]>('/users').then((users) => users.find((item) => String(item.id) === userId) ?? null),
-    enabled: user.is_superadmin && Boolean(userId),
+    queryFn: () => api.get<User>(`/users/${userId}`),
+    enabled: canManageUsers && Boolean(userId),
+  });
+
+  const userLedgersQuery = useQuery({
+    queryKey: ['user-ledgers', userId],
+    queryFn: () => api.get<UserManagedLedger[]>(`/users/${userId}/ledgers`),
+    enabled: canManageUsers && Boolean(userId),
   });
 
   useEffect(() => {
@@ -41,6 +50,7 @@ export function MobileUserFormPage({ user }: MobileUserFormPageProps) {
       email: userQuery.data.email ?? undefined,
       password: undefined,
       is_active: userQuery.data.is_active,
+      permission_group: userQuery.data.permission_group,
     });
   }, [form, userQuery.data]);
 
@@ -51,6 +61,7 @@ export function MobileUserFormPage({ user }: MobileUserFormPageProps) {
           username: values.username.trim(),
           email: values.email?.trim() || null,
           is_active: values.is_active,
+          permission_group: canAssignAdmin ? values.permission_group ?? 'user' : 'user',
           ...(values.password?.trim() ? { password: values.password } : {}),
         });
       }
@@ -59,17 +70,15 @@ export function MobileUserFormPage({ user }: MobileUserFormPageProps) {
         username: values.username.trim(),
         email: values.email?.trim() || null,
         password: values.password,
+        permission_group: canAssignAdmin ? values.permission_group ?? 'user' : 'user',
       });
     },
-    onSuccess: async (updatedUser) => {
+    onSuccess: async () => {
       message.success(isEditing ? '用户已更新' : '用户已创建');
       await queryClient.invalidateQueries({ queryKey: ['users'] });
       await queryClient.invalidateQueries({ queryKey: ['user-options'] });
-      if (updatedUser.id === user.id) {
-        queryClient.setQueryData(['session'], updatedUser);
-        await queryClient.invalidateQueries({ queryKey: ['session'] });
-      }
-      navigate('/mobile/users', { replace: true });
+      await queryClient.invalidateQueries({ queryKey: ['permission-groups'] });
+      goBackAfterSave();
     },
     onError: (error) => {
       message.error(error instanceof Error ? error.message : isEditing ? '更新用户失败' : '创建用户失败');
@@ -82,16 +91,16 @@ export function MobileUserFormPage({ user }: MobileUserFormPageProps) {
       leftMode="back"
       backFallback="/mobile/users"
       stickyFooter={
-        user.is_superadmin ? (
+        canManageUsers ? (
           <Button type="primary" block loading={saveMutation.isPending} onClick={() => form.submit()}>
             {isEditing ? '保存用户' : '创建用户'}
           </Button>
         ) : null
       }
     >
-      {!user.is_superadmin ? (
+      {!canManageUsers ? (
         <section className="mobile-surface-card mobile-panel">
-          <Alert type="error" message="仅超级管理员可创建或编辑用户。" />
+          <Alert type="error" message="仅 superadmin 或 admin 可以创建或编辑用户。" />
         </section>
       ) : userQuery.isLoading ? (
         <section className="mobile-surface-card mobile-panel">
@@ -113,8 +122,7 @@ export function MobileUserFormPage({ user }: MobileUserFormPageProps) {
                     if (!value) {
                       return;
                     }
-                    const valid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(value));
-                    if (!valid) {
+                    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(value))) {
                       throw new Error('邮箱格式不正确');
                     }
                   },
@@ -139,12 +147,47 @@ export function MobileUserFormPage({ user }: MobileUserFormPageProps) {
             >
               <Input.Password size="large" placeholder={isEditing ? '留空则不修改密码' : undefined} />
             </Form.Item>
+            {canAssignAdmin ? (
+              <Form.Item label="权限组" name="permission_group" rules={[{ required: true, message: '请选择权限组' }]} style={{ marginBottom: 0 }}>
+                <Select
+                  options={[
+                    { value: 'admin', label: 'admin' },
+                    { value: 'user', label: 'user' },
+                  ]}
+                />
+              </Form.Item>
+            ) : null}
             {isEditing ? (
               <Form.Item label="启用" name="is_active" valuePropName="checked" style={{ marginBottom: 0 }}>
-                <Switch disabled={userQuery.data?.id === user.id} />
+                <Switch />
               </Form.Item>
             ) : null}
           </section>
+
+          {isEditing ? (
+            <section className="mobile-surface-card mobile-panel mobile-stack compact">
+              <div className="mobile-card-title">创建的账本</div>
+              {userLedgersQuery.isLoading ? (
+                <Typography.Text type="secondary">正在加载账本列表...</Typography.Text>
+              ) : (userLedgersQuery.data ?? []).length === 0 ? (
+                <Empty description="当前没有创建的账本" image={Empty.PRESENTED_IMAGE_SIMPLE} />
+              ) : (
+                <div className="mobile-stack compact">
+                  {(userLedgersQuery.data ?? []).map((ledger) => (
+                    <div key={ledger.ledger_id} className="mobile-surface-card mobile-subcard">
+                      <div className="mobile-simple-row">
+                        <div className="mobile-simple-row-main">
+                          <div className="mobile-simple-row-title">{ledger.ledger_name}</div>
+                          <div className="mobile-simple-row-caption">{ledger.currency}</div>
+                        </div>
+                        <Tag color="gold">拥有者</Tag>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+          ) : null}
         </Form>
       )}
     </MobilePage>

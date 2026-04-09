@@ -88,6 +88,7 @@ class ExpenseRead(APIModel):
     attachment_id: int | None = None
     receipt_parse_job_id: int | None = None
     created_by_user_id: int
+    updated_by_user_id: int
     created_at: datetime
     updated_at: datetime
     shares: list[ExpenseParticipantAmountRead]

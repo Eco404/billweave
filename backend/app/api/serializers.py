@@ -4,13 +4,12 @@ from backend.app.models.expense import Expense
 from backend.app.models.ledger import Ledger, LedgerMember, LedgerUserPreference
 from backend.app.models.settlement import SettlementBatch
 from backend.app.models.user import User
-from backend.app.models.user_group import UserGroup
 from backend.app.schemas.auth import CurrentUserResponse
 from backend.app.schemas.expense import ExpenseParticipantAmountRead, ExpenseRead
 from backend.app.schemas.ledger import LedgerAccessAssignment, LedgerMemberRead, LedgerRead
 from backend.app.schemas.receipt import AttachmentRead, AttachmentUploadResponse, ReceiptJobRead
 from backend.app.schemas.settlement import SettlementBatchRead, SettlementTransferRead
-from backend.app.schemas.user import UserGroupRead, UserOptionRead, UserRead
+from backend.app.schemas.user import UserOptionRead, UserRead
 from backend.app.services.expense_service import is_expense_locked
 
 
@@ -24,17 +23,6 @@ def serialize_current_user(user: User) -> CurrentUserResponse:
 
 def serialize_user_option(user: User) -> UserOptionRead:
     return UserOptionRead(id=user.id, username=user.username, email=user.email, is_active=user.is_active)
-
-
-def serialize_group(group: UserGroup) -> UserGroupRead:
-    return UserGroupRead(
-        id=group.id,
-        name=group.name,
-        description=group.description,
-        created_at=group.created_at,
-        updated_at=group.updated_at,
-        member_user_ids=[member.user_id for member in group.members],
-    )
 
 
 def _ledger_preference_for_user(ledger: Ledger, current_user_id: int) -> LedgerUserPreference | None:
@@ -88,6 +76,7 @@ def serialize_expense(db, expense: Expense) -> ExpenseRead:
         attachment_id=attachment_id,
         receipt_parse_job_id=expense.receipt_parse_job_id,
         created_by_user_id=expense.created_by_user_id,
+        updated_by_user_id=expense.updated_by_user_id,
         created_at=expense.created_at,
         updated_at=expense.updated_at,
         shares=[

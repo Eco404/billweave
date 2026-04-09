@@ -13,14 +13,8 @@ import {
   MobileTransfersCard,
 } from '../components/MobileFinanceCards';
 import { MobilePanelCard, MobileSectionCard } from '../components/MobileCard';
-import {
-  normalizeExpenseIds,
-  sameExpenseIds,
-  useMobileBack,
-  useMobileNavigate,
-  useMobileRouteState,
-} from '../navigation';
-import { buildMemberNameMap, canManageLedger, canWriteLedger, sortExpensesNewestFirst } from '../presentation';
+import { normalizeExpenseIds, sameExpenseIds, useMobileBack, useMobileNavigate, useMobileRouteState } from '../navigation';
+import { buildMemberNameMap, canManageLedger, canPreviewLedger, sortExpensesNewestFirst } from '../presentation';
 
 interface SettlementPreviewPageState {
   selectedExpenseIds: number[];
@@ -82,7 +76,7 @@ export function MobileSettlementPreviewPage() {
   const initializedRef = useRef(false);
 
   const { ledger, memberNameMap, unsettledExpenses, isLoading } = useLedgerPreviewContext(ledgerId);
-  const canPreview = ledger ? canWriteLedger(ledger.current_user_role) : false;
+  const canPreview = ledger ? canPreviewLedger(ledger.current_user_role) : false;
   const canConfirm = ledger ? canManageLedger(ledger.current_user_role) : false;
 
   const previewMutation = useMutation({
@@ -150,7 +144,7 @@ export function MobileSettlementPreviewPage() {
       }
 
       const previewExpenseIds = normalizeExpenseIds(preview?.expense_ids ?? []);
-      if (!sameExpenseIds(previewExpenseIds, initialSelectedIds)) {
+      if (!sameExpenseIds(previewExpenseIds, initialSelectedIds) && canPreview) {
         previewMutation.mutate(initialSelectedIds);
       }
       return;
@@ -159,14 +153,13 @@ export function MobileSettlementPreviewPage() {
     if (!sameExpenseIds(filteredSelectedIds, selectedExpenseIds)) {
       setSelectedExpenseIds(filteredSelectedIds);
       setConfirmArmed(false);
-
       if (filteredSelectedIds.length === 0) {
         setPreview(null);
-      } else {
+      } else if (canPreview) {
         previewMutation.mutate(filteredSelectedIds);
       }
     }
-  }, [isLoading, preview, previewMutation, selectedExpenseIds, unsettledExpenses]);
+  }, [canPreview, isLoading, preview, previewMutation, selectedExpenseIds, unsettledExpenses]);
 
   const normalizedSelectedIds = normalizeExpenseIds(selectedExpenseIds);
   const normalizedPreviewIds = normalizeExpenseIds(preview?.expense_ids ?? []);
@@ -182,46 +175,58 @@ export function MobileSettlementPreviewPage() {
     );
   };
 
-  const footerActions = canPreview ? (
-    <div className="mobile-footer-actions">
-      {confirmArmed ? (
-        <>
-          <Button block onClick={() => setConfirmArmed(false)}>
-            取消
-          </Button>
-          <Button
-            type="primary"
-            danger
-            block
-            loading={confirmMutation.isPending}
-            disabled={!canConfirm || !preview || selectedExpenseIds.length === 0 || isPreviewStale}
-            onClick={() => confirmMutation.mutate()}
-          >
-            再次确认结算
-          </Button>
-        </>
-      ) : (
-        <>
-          <Button
-            block
-            disabled={selectedExpenseIds.length === 0}
-            loading={previewMutation.isPending}
-            onClick={() => previewMutation.mutate(selectedExpenseIds)}
-          >
-            更新预览
-          </Button>
-          <Button
-            type="primary"
-            block
-            disabled={!canConfirm || !preview || selectedExpenseIds.length === 0 || isPreviewStale}
-            onClick={() => setConfirmArmed(true)}
-          >
-            确认结算
-          </Button>
-        </>
-      )}
-    </div>
-  ) : null;
+  const footerActions = !canPreview
+    ? null
+    : confirmArmed && canConfirm
+      ? (
+          <div className="mobile-footer-actions">
+            <Button block onClick={() => setConfirmArmed(false)}>
+              取消
+            </Button>
+            <Button
+              type="primary"
+              danger
+              block
+              loading={confirmMutation.isPending}
+              disabled={!preview || selectedExpenseIds.length === 0 || isPreviewStale}
+              onClick={() => confirmMutation.mutate()}
+            >
+              再次确认结算
+            </Button>
+          </div>
+        )
+      : canConfirm
+        ? (
+            <div className="mobile-footer-actions">
+              <Button
+                block
+                disabled={selectedExpenseIds.length === 0}
+                loading={previewMutation.isPending}
+                onClick={() => previewMutation.mutate(selectedExpenseIds)}
+              >
+                更新预览
+              </Button>
+              <Button
+                type="primary"
+                block
+                disabled={!preview || selectedExpenseIds.length === 0 || isPreviewStale}
+                onClick={() => setConfirmArmed(true)}
+              >
+                确认结算
+              </Button>
+            </div>
+          )
+        : (
+            <Button
+              type="primary"
+              block
+              disabled={selectedExpenseIds.length === 0}
+              loading={previewMutation.isPending}
+              onClick={() => previewMutation.mutate(selectedExpenseIds)}
+            >
+              更新预览
+            </Button>
+          );
 
   return (
     <MobilePage
@@ -272,7 +277,7 @@ export function MobileSettlementPreviewPage() {
 
         {selectedExpenseIds.length === 0 ? <Alert type="warning" message="请至少选择一笔账单后再生成预览。" /> : null}
         {isPreviewStale ? <Alert type="warning" message="账单范围已变化，请先点击“更新预览”。" /> : null}
-        {confirmArmed ? <Alert type="warning" message="确认后，选中的账单会被锁定为已结算状态。" /> : null}
+        {confirmArmed && canConfirm ? <Alert type="warning" message="确认后，选中的账单会被锁定为已结算状态。" /> : null}
 
         {preview ? (
           <>

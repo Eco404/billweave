@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { Button, Empty, Typography } from 'antd';
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 
 import { api } from '../../api/client';
@@ -68,7 +68,13 @@ export function MobileReceiptParsePage() {
     () => findReceiptJob(receiptJobsQuery.data ?? [], attachmentIdNumber, receiptJobId),
     [attachmentIdNumber, receiptJobId, receiptJobsQuery.data],
   );
-  const parseSession = useMemo(() => readMobileReceiptParseSession(sessionKey), [sessionKey]);
+  const [parseSession, setParseSession] = useState<MobileReceiptParseSession | null>(() =>
+    readMobileReceiptParseSession(sessionKey),
+  );
+
+  useEffect(() => {
+    setParseSession(readMobileReceiptParseSession(sessionKey));
+  }, [sessionKey]);
 
   const handleUpdate = (update: {
     directShares?: DraftDirectShare[];
@@ -79,16 +85,18 @@ export function MobileReceiptParsePage() {
       return;
     }
 
-    const current = readMobileReceiptParseSession(sessionKey);
+    const current = parseSession ?? readMobileReceiptParseSession(sessionKey);
     const nextSession: MobileReceiptParseSession = {
       attachment_id: attachment.id,
-      receipt_parse_job_id: update.receiptJob?.status === 'done'
-        ? update.receiptJob.id
-        : (current?.receipt_parse_job_id ?? receiptJob?.id ?? null),
+      receipt_parse_job_id:
+        update.receiptJob?.status === 'done'
+          ? update.receiptJob.id
+          : (current?.receipt_parse_job_id ?? receiptJob?.id ?? null),
       direct_shares: update.directShares ?? current?.direct_shares ?? parseSession?.direct_shares ?? [],
       common_shares: update.commonShares ?? current?.common_shares ?? parseSession?.common_shares ?? [],
       updated_at: Date.now(),
     };
+    setParseSession(nextSession);
     writeMobileReceiptParseSession(sessionKey, nextSession);
   };
 

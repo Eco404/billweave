@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Alert, Button, Card, Form, Input, Space, Tag, Typography, message } from 'antd';
 
 import { api } from '../api/client';
+import { formatPermissionGroup } from '../app/format';
 import type { CurrentUser } from '../api/types';
 
 interface AccountSettingsPageProps {
@@ -72,8 +73,8 @@ export function AccountSettingsPage({ user }: AccountSettingsPageProps) {
         <Space direction="vertical" size={8}>
           <Typography.Text>当前账号角色</Typography.Text>
           <div>
-            <Tag color={user.is_superadmin ? 'gold' : 'default'}>
-              {user.is_superadmin ? 'superadmin' : 'normal'}
+            <Tag color={user.permission_group === 'superadmin' ? 'gold' : user.permission_group === 'admin' ? 'blue' : 'default'}>
+              {formatPermissionGroup(user.permission_group)}
             </Tag>
           </div>
         </Space>

@@ -1,170 +1,124 @@
-import { useState } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Button, Card, Form, Input, Modal, Result, Select, Space, Table, Typography, message } from 'antd';
+import { useMemo, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { Button, Card, Collapse, Modal, Result, Table, Tag, Typography } from 'antd';
 
 import { api } from '../api/client';
-import { formatUserLabel } from '../app/format';
-import type { CurrentUser, UserGroup, UserOption } from '../api/types';
+import { formatPermissionGroup } from '../app/format';
+import { UserEditModal } from '../components/UserEditModal';
+import type { CurrentUser, PermissionGroup, PermissionGroupSummary, User } from '../api/types';
 
 interface GroupsPageProps {
   user: CurrentUser;
 }
 
-interface GroupFormValues {
-  name: string;
-  description?: string;
-}
-
-interface GroupMemberFormValues {
-  groupId: number;
-  userId: number;
+function permissionGroupColor(permissionGroup: PermissionGroup) {
+  if (permissionGroup === 'superadmin') {
+    return 'gold';
+  }
+  if (permissionGroup === 'admin') {
+    return 'blue';
+  }
+  return 'default';
 }
 
 export function GroupsPage({ user }: GroupsPageProps) {
-  const queryClient = useQueryClient();
-  const [groupForm] = Form.useForm<GroupFormValues>();
-  const [memberForm] = Form.useForm<GroupMemberFormValues>();
-  const [createOpen, setCreateOpen] = useState(false);
-  const [addMemberOpen, setAddMemberOpen] = useState(false);
+  const [editingUser, setEditingUser] = useState<User | null>(null);
 
   const groupsQuery = useQuery({
-    queryKey: ['groups'],
-    queryFn: () => api.get<UserGroup[]>('/user-groups'),
-    enabled: user.is_superadmin,
-  });
-  const usersQuery = useQuery({
-    queryKey: ['user-options'],
-    queryFn: () => api.get<UserOption[]>('/users/options'),
-    enabled: user.is_superadmin,
+    queryKey: ['permission-groups'],
+    queryFn: () => api.get<PermissionGroupSummary[]>('/user-groups'),
+    enabled: user.permission_group === 'superadmin',
   });
 
-  const createGroup = useMutation({
-    mutationFn: (payload: GroupFormValues) =>
-      api.post<UserGroup>('/user-groups', {
-        name: payload.name.trim(),
-        description: payload.description?.trim() || null,
-      }),
-    onSuccess: async () => {
-      message.success('用户组已创建');
-      groupForm.resetFields();
-      setCreateOpen(false);
-      await queryClient.invalidateQueries({ queryKey: ['groups'] });
-    },
-  });
+  const collapseItems = useMemo(
+    () =>
+      (groupsQuery.data ?? []).map((group) => ({
+        key: group.code,
+        label: (
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+            <Tag color={permissionGroupColor(group.code)}>{formatPermissionGroup(group.code)}</Tag>
+            <Typography.Text type="secondary">{group.description || '-'}</Typography.Text>
+            <Typography.Text type="secondary">{group.members.length} 人</Typography.Text>
+          </div>
+        ),
+        forceRender: true,
+        children:
+          group.members.length > 0 ? (
+            <Table
+              rowKey="id"
+              size="small"
+              pagination={false}
+              dataSource={group.members}
+              columns={[
+                {
+                  title: '用户名',
+                  dataIndex: 'username',
+                },
+                {
+                  title: '邮箱',
+                  render: (_, record: PermissionGroupSummary['members'][number]) => record.email || '-',
+                },
+                {
+                  title: '状态',
+                  render: (_, record: PermissionGroupSummary['members'][number]) =>
+                    record.is_active ? '已启用' : '已停用',
+                },
+                {
+                  title: '操作',
+                  render: (_, record: PermissionGroupSummary['members'][number]) =>
+                    record.permission_group === 'superadmin' ? null : (
+                      <Button
+                        size="small"
+                        onClick={() =>
+                          setEditingUser({
+                            ...record,
+                            created_at: '',
+                            updated_at: '',
+                            last_login_at: null,
+                          })
+                        }
+                      >
+                        编辑
+                      </Button>
+                    ),
+                },
+              ]}
+            />
+          ) : (
+            <Typography.Text type="secondary">当前没有成员</Typography.Text>
+          ),
+      })),
+    [groupsQuery.data],
+  );
 
-  const addMember = useMutation({
-    mutationFn: ({ groupId, userId }: GroupMemberFormValues) =>
-      api.post<UserGroup>(`/user-groups/${groupId}/members`, { user_id: userId }),
-    onSuccess: async () => {
-      message.success('成员已加入用户组');
-      memberForm.resetFields();
-      setAddMemberOpen(false);
-      await queryClient.invalidateQueries({ queryKey: ['groups'] });
-    },
-  });
-
-  if (!user.is_superadmin) {
-    return <Result status="403" title="仅超级管理员可访问用户组管理" />;
+  if (user.permission_group !== 'superadmin') {
+    return <Result status="403" title="仅 superadmin 可访问权限组管理" />;
   }
-
-  const userNameMap = new Map((usersQuery.data ?? []).map((item) => [item.id, formatUserLabel(item.username, item.email)]));
 
   return (
     <div className="stack">
       <Card className="page-card">
-        <Space wrap>
-          <Button type="primary" onClick={() => setCreateOpen(true)}>
-            创建用户组
-          </Button>
-          <Button onClick={() => setAddMemberOpen(true)}>添加成员到用户组</Button>
-        </Space>
+        <Typography.Title level={3} style={{ margin: 0 }}>
+          权限组
+        </Typography.Title>
+        <Typography.Paragraph type="secondary" style={{ marginBottom: 0 }}>
+          平台权限组固定为 superadmin、admin、user。点击展开后可查看成员列表，并复用用户管理中的编辑功能。
+        </Typography.Paragraph>
       </Card>
 
-      <Card className="page-card" title="用户组列表">
-        <Table<UserGroup>
-          rowKey="id"
-          loading={groupsQuery.isLoading}
-          dataSource={groupsQuery.data ?? []}
-          pagination={false}
-          columns={[
-            { title: '名称', dataIndex: 'name' },
-            {
-              title: '说明',
-              render: (_, record) => record.description || '-',
-            },
-            {
-              title: '成员',
-              render: (_, record) =>
-                record.member_user_ids.length > 0 ? (
-                  <Space wrap>
-                    {record.member_user_ids.map((memberId) => (
-                      <Typography.Text key={memberId}>{userNameMap.get(memberId) ?? memberId}</Typography.Text>
-                    ))}
-                  </Space>
-                ) : (
-                  '-'
-                ),
-            },
-          ]}
-        />
+      <Card className="page-card" title="权限组列表">
+        <Collapse items={collapseItems} />
       </Card>
 
       <Modal
-        open={createOpen}
-        title="创建用户组"
+        open={Boolean(editingUser)}
+        title="编辑用户"
         footer={null}
-        onCancel={() => setCreateOpen(false)}
+        onCancel={() => setEditingUser(null)}
         wrapClassName="billweave-modal"
         destroyOnHidden
       >
-        <Form form={groupForm} layout="vertical" onFinish={(values) => createGroup.mutate(values)}>
-          <Form.Item label="名称" name="name" rules={[{ required: true, message: '请输入用户组名称' }]}>
-            <Input />
-          </Form.Item>
-          <Form.Item label="说明" name="description">
-            <Input />
-          </Form.Item>
-          <Space>
-            <Button type="primary" htmlType="submit" loading={createGroup.isPending}>
-              创建
-            </Button>
-            <Button onClick={() => setCreateOpen(false)}>取消</Button>
-          </Space>
-        </Form>
-      </Modal>
-
-      <Modal
-        open={addMemberOpen}
-        title="添加成员到用户组"
-        footer={null}
-        onCancel={() => setAddMemberOpen(false)}
-        wrapClassName="billweave-modal"
-        destroyOnHidden
-      >
-        <Form form={memberForm} layout="vertical" onFinish={(values) => addMember.mutate(values)}>
-          <Form.Item label="用户组" name="groupId" rules={[{ required: true, message: '请选择用户组' }]}>
-            <Select
-              options={(groupsQuery.data ?? []).map((group) => ({
-                value: group.id,
-                label: group.name,
-              }))}
-            />
-          </Form.Item>
-          <Form.Item label="用户" name="userId" rules={[{ required: true, message: '请选择用户' }]}>
-            <Select
-              options={(usersQuery.data ?? []).map((userOption) => ({
-                value: userOption.id,
-                label: formatUserLabel(userOption.username, userOption.email),
-              }))}
-            />
-          </Form.Item>
-          <Space>
-            <Button type="primary" htmlType="submit" loading={addMember.isPending}>
-              添加
-            </Button>
-            <Button onClick={() => setAddMemberOpen(false)}>取消</Button>
-          </Space>
-        </Form>
+        <UserEditModal user={editingUser} canAssignAdmin onClose={() => setEditingUser(null)} />
       </Modal>
     </div>
   );

@@ -12,6 +12,7 @@ from backend.app.core.security import (
     utcnow,
     verify_password,
 )
+from backend.app.models.enums import PermissionGroup
 from backend.app.models.user import User, UserSession
 from backend.app.schemas.setup import SetupInitializeRequest
 from backend.app.schemas.auth import CurrentUserUpdateRequest
@@ -22,7 +23,11 @@ def _as_utc(dt: datetime) -> datetime:
 
 
 def is_initialized(db: Session) -> bool:
-    return bool(db.scalar(select(func.count()).select_from(User).where(User.is_superadmin.is_(True))))
+    return bool(
+        db.scalar(
+            select(func.count()).select_from(User).where(User.permission_group == PermissionGroup.SUPERADMIN)
+        )
+    )
 
 
 def initialize_superadmin(db: Session, payload: SetupInitializeRequest) -> User:
@@ -34,7 +39,7 @@ def initialize_superadmin(db: Session, payload: SetupInitializeRequest) -> User:
         email=payload.email.strip().lower() if payload.email else None,
         password_hash=hash_password(payload.password),
         is_active=True,
-        is_superadmin=True,
+        permission_group=PermissionGroup.SUPERADMIN,
         created_at=now,
         updated_at=now,
     )

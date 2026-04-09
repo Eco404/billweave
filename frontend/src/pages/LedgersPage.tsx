@@ -103,7 +103,7 @@ export function LedgersPage({ user }: LedgersPageProps) {
         >
           {archived ? '取消归档' : '归档'}
         </Button>
-        {record.current_user_role === 'manager' ? (
+        {record.created_by_user_id === user.id ? (
           <Popconfirm
             title="删除这个账本？"
             description="下一步还需要再次输入账本名称确认。"

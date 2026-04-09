@@ -8,8 +8,6 @@ import { MobileDeleteExpensePage } from '../pages/MobileDeleteExpensePage';
 import { MobileDeleteLedgerPage } from '../pages/MobileDeleteLedgerPage';
 import { MobileExpenseDetailPage } from '../pages/MobileExpenseDetailPage';
 import { MobileExpenseFormPage } from '../pages/MobileExpenseFormPage';
-import { MobileGroupFormPage } from '../pages/MobileGroupFormPage';
-import { MobileGroupMemberFormPage } from '../pages/MobileGroupMemberFormPage';
 import { MobileGroupsPage } from '../pages/MobileGroupsPage';
 import { MobileLedgerFormPage } from '../pages/MobileLedgerFormPage';
 import { MobileLedgersPage } from '../pages/MobileLedgersPage';
@@ -53,8 +51,6 @@ export function MobileShellRoutes({ location, user }: MobileShellRoutesProps) {
       <Route path="users/new" element={<MobileUserFormPage user={user} />} />
       <Route path="users/:userId/edit" element={<MobileUserFormPage user={user} />} />
       <Route path="groups" element={<MobileGroupsPage user={user} />} />
-      <Route path="groups/new" element={<MobileGroupFormPage user={user} />} />
-      <Route path="groups/members/new" element={<MobileGroupMemberFormPage user={user} />} />
       <Route path="*" element={<Result status="404" title="页面不存在" />} />
     </Routes>
   );

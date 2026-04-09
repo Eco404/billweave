@@ -3,8 +3,8 @@ import { useQuery } from '@tanstack/react-query';
 import { Alert, Button, Empty, Space, Tag, Typography } from 'antd';
 
 import { api } from '../../api/client';
+import { formatPermissionGroup } from '../../app/format';
 import type { CurrentUser, User } from '../../api/types';
-import { formatDateTime } from '../../app/format';
 import { MobilePanelCard } from '../components/MobileCard';
 import { MobilePage } from '../components/MobilePage';
 import { useMobileNavigate } from '../navigation';
@@ -13,13 +13,24 @@ interface MobileUsersPageProps {
   user: CurrentUser;
 }
 
+function permissionGroupColor(permissionGroup: User['permission_group']) {
+  if (permissionGroup === 'admin') {
+    return 'blue';
+  }
+  if (permissionGroup === 'superadmin') {
+    return 'gold';
+  }
+  return 'default';
+}
+
 export function MobileUsersPage({ user }: MobileUsersPageProps) {
   const navigate = useMobileNavigate();
+  const canManageUsers = user.permission_group === 'superadmin' || user.permission_group === 'admin';
 
   const usersQuery = useQuery({
     queryKey: ['users'],
     queryFn: () => api.get<User[]>('/users'),
-    enabled: user.is_superadmin,
+    enabled: canManageUsers,
   });
 
   return (
@@ -28,7 +39,7 @@ export function MobileUsersPage({ user }: MobileUsersPageProps) {
       leftMode="back"
       backFallback="/mobile/ledgers"
       rightActions={
-        user.is_superadmin ? (
+        canManageUsers ? (
           <Button
             className="mobile-icon-button"
             shape="circle"
@@ -38,9 +49,9 @@ export function MobileUsersPage({ user }: MobileUsersPageProps) {
         ) : null
       }
     >
-      {!user.is_superadmin ? (
+      {!canManageUsers ? (
         <MobilePanelCard>
-          <Alert type="error" message="仅超级管理员可访问用户管理。" />
+          <Alert type="error" message="仅 superadmin 或 admin 可以访问用户管理。" />
         </MobilePanelCard>
       ) : usersQuery.isLoading ? (
         <MobilePanelCard>
@@ -48,7 +59,7 @@ export function MobileUsersPage({ user }: MobileUsersPageProps) {
         </MobilePanelCard>
       ) : (usersQuery.data ?? []).length === 0 ? (
         <MobilePanelCard>
-          <Empty description="当前没有用户" image={Empty.PRESENTED_IMAGE_SIMPLE} />
+          <Empty description="当前没有可管理用户" image={Empty.PRESENTED_IMAGE_SIMPLE} />
         </MobilePanelCard>
       ) : (
         <section className="mobile-stack">
@@ -58,12 +69,9 @@ export function MobileUsersPage({ user }: MobileUsersPageProps) {
                 <div className="mobile-simple-row-title">{item.username}</div>
                 <div className="mobile-simple-row-caption">{item.email || '未设置邮箱'}</div>
                 <Space size={[6, 6]} wrap>
-                  <Tag color={item.is_superadmin ? 'gold' : 'default'}>
-                    {item.is_superadmin ? 'super管理员' : '普通用户'}
-                  </Tag>
+                  <Tag color={permissionGroupColor(item.permission_group)}>{formatPermissionGroup(item.permission_group)}</Tag>
                   <Tag color={item.is_active ? 'green' : 'default'}>{item.is_active ? '已启用' : '已停用'}</Tag>
                 </Space>
-                <div className="mobile-simple-row-caption">{`最近登录：${formatDateTime(item.last_login_at)}`}</div>
               </div>
               <div className="mobile-user-side">
                 <Button

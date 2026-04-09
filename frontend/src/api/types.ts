@@ -1,4 +1,5 @@
 export type AccessRole = 'viewer' | 'editor' | 'manager';
+export type PermissionGroup = 'superadmin' | 'admin' | 'user';
 export type SettlementMode = 'manual' | 'scheduled';
 export type SettlementCycle = 'manual' | 'weekly' | 'monthly' | 'custom';
 export type ReceiptJobStatus = 'queued' | 'processing' | 'done' | 'failed';
@@ -15,7 +16,7 @@ export interface CurrentUser {
   username: string;
   email: string | null;
   is_active: boolean;
-  is_superadmin: boolean;
+  permission_group: PermissionGroup;
   last_login_at: string | null;
 }
 
@@ -27,19 +28,32 @@ export interface UserOption {
 }
 
 export interface User extends UserOption {
-  is_superadmin: boolean;
+  permission_group: PermissionGroup;
   created_at: string;
   updated_at: string;
   last_login_at: string | null;
 }
 
-export interface UserGroup {
-  id: number;
-  name: string;
+export interface PermissionGroupSummary {
+  code: PermissionGroup;
+  label: string;
   description: string | null;
-  created_at: string;
-  updated_at: string;
   member_user_ids: number[];
+  members: Array<{
+    id: number;
+    username: string;
+    email: string | null;
+    is_active: boolean;
+    permission_group: PermissionGroup;
+  }>;
+}
+
+export interface UserManagedLedger {
+  ledger_id: number;
+  ledger_name: string;
+  currency: string;
+  access_role: AccessRole;
+  is_owner: boolean;
 }
 
 export interface LedgerAccessAssignment {
@@ -144,6 +158,7 @@ export interface Expense {
   attachment_id: number | null;
   receipt_parse_job_id: number | null;
   created_by_user_id: number;
+  updated_by_user_id: number;
   created_at: string;
   updated_at: string;
   shares: ExpenseShare[];

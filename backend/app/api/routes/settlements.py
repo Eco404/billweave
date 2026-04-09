@@ -30,7 +30,7 @@ def post_preview(
     current_user: CurrentUser,
     payload: SettlementPreviewRequest = Body(default_factory=SettlementPreviewRequest),
 ) -> SettlementPreviewResponse:
-    require_ledger_role(db, current_user, ledger_id, AccessRole.EDITOR)
+    require_ledger_role(db, current_user, ledger_id, AccessRole.VIEWER)
     preview = preview_settlement(db, ledger_id, payload.expense_ids)
     return SettlementPreviewResponse(
         scope_hash=preview["scope_hash"],

@@ -39,6 +39,7 @@ class Expense(Base):
     receipt_parse_job_id: Mapped[int | None] = mapped_column(ForeignKey("receipt_parse_jobs.id"))
     allocation_input_json: Mapped[dict[str, Any] | None] = mapped_column(JSON)
     created_by_user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False)
+    updated_by_user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 

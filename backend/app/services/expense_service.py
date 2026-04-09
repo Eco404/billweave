@@ -298,6 +298,7 @@ def create_expense(db: Session, ledger_id: int, created_by_user_id: int, payload
         receipt_parse_job_id=payload.receipt_parse_job_id,
         allocation_input_json=payload.allocation_input.model_dump() if payload.allocation_input else None,
         created_by_user_id=created_by_user_id,
+        updated_by_user_id=created_by_user_id,
         created_at=now,
         updated_at=now,
     )
@@ -329,7 +330,7 @@ def create_expense(db: Session, ledger_id: int, created_by_user_id: int, payload
     return get_expense(db, ledger_id, expense.id)
 
 
-def update_expense(db: Session, ledger_id: int, expense_id: int, payload: ExpenseUpdate) -> Expense:
+def update_expense(db: Session, ledger_id: int, expense_id: int, updated_by_user_id: int, payload: ExpenseUpdate) -> Expense:
     expense = db.scalar(
         select(Expense)
         .options(selectinload(Expense.payers), selectinload(Expense.shares), selectinload(Expense.attachment_links))
@@ -358,6 +359,7 @@ def update_expense(db: Session, ledger_id: int, expense_id: int, payload: Expens
     expense.total_amount_cents = resolved.total_amount_cents
     if payload.allocation_input is not None:
         expense.allocation_input_json = payload.allocation_input.model_dump()
+    expense.updated_by_user_id = updated_by_user_id
     expense.updated_at = utcnow()
 
     expense.payers.clear()

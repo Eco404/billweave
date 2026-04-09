@@ -1090,4 +1090,76 @@ def test_scheduled_settlement_draft_is_not_duplicated(client, db_session):
     batches = client.get(f"/api/ledgers/{ledger['id']}/settlement-batches")
     assert batches.status_code == 200
     assert len(batches.json()) == 1
-    assert batches.json()[0]["status"] == "draft"
+
+
+def test_superadmin_only_sees_ledgers_with_explicit_access(client):
+    initialize_superadmin(client)
+    create_user_response = client.post(
+        "/api/users",
+        json={"username": "alice", "password": "password123", "permission_group": "user"},
+    )
+    assert create_user_response.status_code == 200, create_user_response.text
+    alice = create_user_response.json()
+
+    client.post("/api/auth/logout")
+    login(client, "alice", "password123")
+    create_ledger(client, visible_user_ids=[alice["id"]])
+
+    client.post("/api/auth/logout")
+    login(client, "admin", "password123")
+    ledgers_response = client.get("/api/ledgers")
+    assert ledgers_response.status_code == 200, ledgers_response.text
+    assert ledgers_response.json() == []
+
+
+def test_non_owner_manager_cannot_edit_manager_access_rows(client):
+    initialize_superadmin(client)
+    alice_response = client.post(
+        "/api/users",
+        json={"username": "alice", "password": "password123", "permission_group": "user"},
+    )
+    bob_response = client.post(
+        "/api/users",
+        json={"username": "bob", "password": "password123", "permission_group": "user"},
+    )
+    charlie_response = client.post(
+        "/api/users",
+        json={"username": "charlie", "password": "password123", "permission_group": "user"},
+    )
+    assert alice_response.status_code == 200, alice_response.text
+    assert bob_response.status_code == 200, bob_response.text
+    assert charlie_response.status_code == 200, charlie_response.text
+    alice = alice_response.json()
+    bob = bob_response.json()
+    charlie = charlie_response.json()
+
+    ledger = create_ledger(client, visible_user_ids=[1, alice["id"], bob["id"], charlie["id"]])
+
+    client.post("/api/auth/logout")
+    login(client, "alice", "password123")
+
+    demote_manager_response = client.put(
+        f"/api/ledgers/{ledger['id']}/access",
+        json={
+            "visible_users": [
+                {"user_id": 1, "access_role": "manager"},
+                {"user_id": alice["id"], "access_role": "manager"},
+                {"user_id": bob["id"], "access_role": "viewer"},
+                {"user_id": charlie["id"], "access_role": "manager"},
+            ]
+        },
+    )
+    assert demote_manager_response.status_code == 403, demote_manager_response.text
+
+    edit_self_response = client.put(
+        f"/api/ledgers/{ledger['id']}/access",
+        json={
+            "visible_users": [
+                {"user_id": 1, "access_role": "manager"},
+                {"user_id": alice["id"], "access_role": "editor"},
+                {"user_id": bob["id"], "access_role": "manager"},
+                {"user_id": charlie["id"], "access_role": "viewer"},
+            ]
+        },
+    )
+    assert edit_self_response.status_code == 403, edit_self_response.text

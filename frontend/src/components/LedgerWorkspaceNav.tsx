@@ -14,6 +14,7 @@ export function LedgerWorkspaceNav({
   activeKey,
   onEdit,
   canEditLedger,
+  canEnterEntry,
 }: LedgerWorkspaceNavProps) {
   return (
     <Space wrap className="workspace-actions">
@@ -23,9 +24,7 @@ export function LedgerWorkspaceNav({
       <Link to={`/ledgers/${ledgerId}/manage`}>
         <Button type={activeKey === 'manage' ? 'primary' : 'default'}>管理</Button>
       </Link>
-      <Button onClick={onEdit} disabled={!canEditLedger}>
-        设置
-      </Button>
+      {canEditLedger ? <Button onClick={onEdit}>设置</Button> : null}
     </Space>
   );
 }

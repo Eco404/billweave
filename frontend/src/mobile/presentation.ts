@@ -9,6 +9,10 @@ export function canWriteLedger(role: Ledger['current_user_role']) {
   return role === 'editor' || role === 'manager';
 }
 
+export function canPreviewLedger(_role: Ledger['current_user_role']) {
+  return true;
+}
+
 export function canManageLedger(role: Ledger['current_user_role']) {
   return role === 'manager';
 }

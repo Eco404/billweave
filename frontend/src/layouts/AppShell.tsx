@@ -15,14 +15,15 @@ export function AppShell({ user, onLogout }: AppShellProps) {
   const navigate = useNavigate();
   const location = useLocation();
 
+  const canManageUsers = user.permission_group === 'superadmin' || user.permission_group === 'admin';
+  const canManagePermissionGroups = user.permission_group === 'superadmin';
+
   const menuItems = [
     { key: '/ledgers', icon: <WalletOutlined />, label: <Link to="/ledgers">账本</Link> },
     { key: '/settings', icon: <SettingOutlined />, label: <Link to="/settings">账号设置</Link> },
-    ...(user.is_superadmin
-      ? [
-          { key: '/users', icon: <UserOutlined />, label: <Link to="/users">用户管理</Link> },
-          { key: '/groups', icon: <TeamOutlined />, label: <Link to="/groups">用户组</Link> },
-        ]
+    ...(canManageUsers ? [{ key: '/users', icon: <UserOutlined />, label: <Link to="/users">用户管理</Link> }] : []),
+    ...(canManagePermissionGroups
+      ? [{ key: '/groups', icon: <TeamOutlined />, label: <Link to="/groups">权限组</Link> }]
       : []),
   ];
 

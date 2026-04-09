@@ -83,7 +83,7 @@ def patch_expense(ledger_id: int, expense_id: int, payload: ExpenseUpdate, db: D
         actor_user_id=current_user.id,
         actor_role=actual_role,
     )
-    return serialize_expense(db, update_expense(db, ledger_id, expense_id, payload))
+    return serialize_expense(db, update_expense(db, ledger_id, expense_id, current_user.id, payload))
 
 
 @router.delete("/{expense_id}", response_model=MessageResponse)

@@ -167,6 +167,7 @@ export function LedgerViewPage({ mode, currentUserId }: LedgerViewPageProps) {
   const members = membersQuery.data ?? [];
   const memberNameMap = useMemo(() => new Map(members.map((member) => [member.id, member.name])), [members]);
   const canCreateOrEdit = ledger ? canWrite(ledger.current_user_role) : false;
+  const canPreviewSettlement = Boolean(ledger);
   const canConfirmSettlement = ledger?.current_user_role === 'manager';
   const showDraftRemainingTime = ledger?.draft_auto_cleanup_enabled ?? true;
   const canMutateCurrentExpense = (expense: Expense) =>
@@ -366,18 +367,19 @@ export function LedgerViewPage({ mode, currentUserId }: LedgerViewPageProps) {
         title="筛选与操作"
         extra={
           <Space wrap>
-            <Button
-              type="primary"
-              disabled={!canCreateOrEdit}
-              onClick={() => {
-                setEditingExpense(null);
-                setDraftSeed(null);
-                setComposerOpen(true);
-              }}
-            >
-              记账
-            </Button>
-            <Button disabled={!canCreateOrEdit} onClick={() => setPreviewOpen(true)}>
+            {canCreateOrEdit ? (
+              <Button
+                type="primary"
+                onClick={() => {
+                  setEditingExpense(null);
+                  setDraftSeed(null);
+                  setComposerOpen(true);
+                }}
+              >
+                记账
+              </Button>
+            ) : null}
+            <Button disabled={!canPreviewSettlement} onClick={() => setPreviewOpen(true)}>
               结算
             </Button>
           </Space>
@@ -566,28 +568,31 @@ export function LedgerViewPage({ mode, currentUserId }: LedgerViewPageProps) {
                   </Button>
                   {!record.is_locked ? (
                     <>
-                      <Button
-                        size="small"
-                        disabled={!canMutateCurrentExpense(record)}
-                        onClick={() => {
-                          setEditingExpense(record);
-                          setDraftSeed(null);
-                          setComposerOpen(true);
-                        }}
-                      >
-                        编辑
-                      </Button>
-                      <Popconfirm
-                        title="删除这笔账单？"
-                        description="删除账单时会同时删除关联票据。"
-                        onConfirm={() => deleteMutation.mutate(record.id)}
-                        okText="删除"
-                        cancelText="取消"
-                      >
-                        <Button size="small" danger disabled={!canMutateCurrentExpense(record) || deleteMutation.isPending}>
-                          删除
-                        </Button>
-                      </Popconfirm>
+                      {canMutateCurrentExpense(record) ? (
+                        <>
+                          <Button
+                            size="small"
+                            onClick={() => {
+                              setEditingExpense(record);
+                              setDraftSeed(null);
+                              setComposerOpen(true);
+                            }}
+                          >
+                            编辑
+                          </Button>
+                          <Popconfirm
+                            title="删除这笔账单？"
+                            description="删除账单时会同时删除关联票据。"
+                            onConfirm={() => deleteMutation.mutate(record.id)}
+                            okText="删除"
+                            cancelText="取消"
+                          >
+                            <Button size="small" danger disabled={deleteMutation.isPending}>
+                              删除
+                            </Button>
+                          </Popconfirm>
+                        </>
+                      ) : null}
                     </>
                   ) : (
                     <>
@@ -668,7 +673,7 @@ export function LedgerViewPage({ mode, currentUserId }: LedgerViewPageProps) {
         ledgerId={ledgerId}
         expenses={expensesQuery.data ?? []}
         members={members}
-        canPreview={canCreateOrEdit}
+        canPreview={canPreviewSettlement}
         canConfirm={canConfirmSettlement}
         onClose={() => setPreviewOpen(false)}
         onConfirmed={async () => {

@@ -8,14 +8,12 @@ from fastapi.staticfiles import StaticFiles
 from backend.app.api.router import api_router
 from backend.app.core.config import get_settings
 from backend.app.core.database import Base, engine
-from backend.app.core.runtime_schema import apply_runtime_schema_patches
 from backend.app.tasks.scheduler import start_scheduler, stop_scheduler
 
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     Base.metadata.create_all(bind=engine)
-    apply_runtime_schema_patches(engine)
     start_scheduler()
     yield
     stop_scheduler()

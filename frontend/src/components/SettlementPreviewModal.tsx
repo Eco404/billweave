@@ -2,7 +2,6 @@ import { useEffect, useMemo, useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { Alert, Button, Modal, Popconfirm, Space, Table, Tag, Typography, message } from 'antd';
 
-import { api } from '../api/client';
 import { formatCents, formatDateTime, parseApiDateTime } from '../app/format';
 import type { Expense, LedgerMember, SettlementBatch, SettlementPreview } from '../api/types';
 import { BalanceTag } from './BalanceTag';
@@ -68,7 +67,18 @@ export function SettlementPreviewModal({
 
   const previewMutation = useMutation({
     mutationFn: (expenseIds: number[]) =>
-      api.post<SettlementPreview>(`/ledgers/${ledgerId}/settlements/preview`, { expense_ids: expenseIds }),
+      fetch(`/api/ledgers/${ledgerId}/settlements/preview`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ expense_ids: expenseIds }),
+      }).then(async (response) => {
+        const payload = await response.json();
+        if (!response.ok) {
+          throw new Error(typeof payload?.detail === 'string' ? payload.detail : '结算预览失败');
+        }
+        return payload as SettlementPreview;
+      }),
     onSuccess: (data) => {
       setPreview(data);
     },
@@ -79,10 +89,21 @@ export function SettlementPreviewModal({
 
   const confirmMutation = useMutation({
     mutationFn: () =>
-      api.post<SettlementBatch>(`/ledgers/${ledgerId}/settlement-batches/confirm`, {
-        scope_hash: preview?.scope_hash,
-        mode: 'manual',
-        expense_ids: selectedExpenseIds,
+      fetch(`/api/ledgers/${ledgerId}/settlement-batches/confirm`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          scope_hash: preview?.scope_hash,
+          mode: 'manual',
+          expense_ids: selectedExpenseIds,
+        }),
+      }).then(async (response) => {
+        const payload = await response.json();
+        if (!response.ok) {
+          throw new Error(typeof payload?.detail === 'string' ? payload.detail : '确认结算失败');
+        }
+        return payload as SettlementBatch;
       }),
     onSuccess: async () => {
       message.success('结算已确认');
@@ -107,12 +128,12 @@ export function SettlementPreviewModal({
     const defaultIds = unsettledExpenses.map((expense) => expense.id);
     setSelectedExpenseIds(defaultIds);
 
-    if (defaultIds.length > 0) {
+    if (defaultIds.length > 0 && canPreview) {
       previewMutation.mutate(defaultIds);
     } else {
       setPreview(null);
     }
-  }, [open, unsettledExpenses]);
+  }, [canPreview, open, unsettledExpenses]);
 
   const confirmDisabled = !canConfirm || !preview || selectedExpenseIds.length === 0 || isPreviewStale;
 
@@ -140,9 +161,7 @@ export function SettlementPreviewModal({
                 >
                   更新预览
                 </Button>
-                <Button onClick={() => setSelectedExpenseIds(unsettledExpenses.map((expense) => expense.id))}>
-                  全选
-                </Button>
+                <Button onClick={() => setSelectedExpenseIds(unsettledExpenses.map((expense) => expense.id))}>全选</Button>
                 <Button onClick={() => setSelectedExpenseIds([])}>清空选择</Button>
                 <Tag color="cyan">已选 {selectedExpenseIds.length} 笔</Tag>
               </Space>
@@ -187,13 +206,8 @@ export function SettlementPreviewModal({
                 />
               </div>
 
-              {selectedExpenseIds.length === 0 ? (
-                <Alert type="warning" message="请至少选择一笔账单后再生成预览。" />
-              ) : null}
-
-              {isPreviewStale ? (
-                <Alert type="warning" message="结算范围已变更，请先点击“更新预览”再确认结算。" />
-              ) : null}
+              {selectedExpenseIds.length === 0 ? <Alert type="warning" message="请至少选择一笔账单后再生成预览。" /> : null}
+              {isPreviewStale ? <Alert type="warning" message="结算范围已变更，请先点击“更新预览”再确认结算。" /> : null}
 
               {preview ? (
                 <div className="stack">
@@ -218,13 +232,11 @@ export function SettlementPreviewModal({
                     columns={[
                       {
                         title: '付款成员',
-                        render: (_, record) =>
-                          memberNameMap.get(record.from_member_id) ?? `成员 ${record.from_member_id}`,
+                        render: (_, record) => memberNameMap.get(record.from_member_id) ?? `成员 ${record.from_member_id}`,
                       },
                       {
                         title: '收款成员',
-                        render: (_, record) =>
-                          memberNameMap.get(record.to_member_id) ?? `成员 ${record.to_member_id}`,
+                        render: (_, record) => memberNameMap.get(record.to_member_id) ?? `成员 ${record.to_member_id}`,
                       },
                       {
                         title: '金额',
@@ -236,18 +248,20 @@ export function SettlementPreviewModal({
               ) : null}
 
               <Space className="modal-actions modal-actions-left">
-                <Popconfirm
-                  title="确认执行这次结算？"
-                  description="确认后，选中的账单会被锁定为已结算。"
-                  okText="确认结算"
-                  cancelText="取消"
-                  disabled={confirmDisabled}
-                  onConfirm={() => confirmMutation.mutate()}
-                >
-                  <Button type="primary" disabled={confirmDisabled} loading={confirmMutation.isPending}>
-                    确认结算
-                  </Button>
-                </Popconfirm>
+                {canConfirm ? (
+                  <Popconfirm
+                    title="确认执行这次结算？"
+                    description="确认后，选中的账单会被锁定为已结算。"
+                    okText="确认结算"
+                    cancelText="取消"
+                    disabled={confirmDisabled}
+                    onConfirm={() => confirmMutation.mutate()}
+                  >
+                    <Button type="primary" disabled={confirmDisabled} loading={confirmMutation.isPending}>
+                      确认结算
+                    </Button>
+                  </Popconfirm>
+                ) : null}
                 <Button onClick={onClose}>取消</Button>
               </Space>
             </>

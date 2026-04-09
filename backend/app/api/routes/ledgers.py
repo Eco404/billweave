@@ -12,7 +12,7 @@ from backend.app.schemas.ledger import (
     LedgerRead,
     LedgerUpdate,
 )
-from backend.app.services.access_service import require_ledger_role
+from backend.app.services.access_service import require_ledger_owner, require_ledger_role
 from backend.app.services.expense_service import list_available_expenses, preview_from_expenses
 from backend.app.services.ledger_service import (
     create_ledger,
@@ -84,6 +84,6 @@ def get_balances(ledger_id: int, db: DBSession, current_user: CurrentUser) -> li
 
 @router.delete("/{ledger_id}", response_model=MessageResponse)
 def remove_ledger(ledger_id: int, db: DBSession, current_user: CurrentUser) -> MessageResponse:
-    require_ledger_role(db, current_user, ledger_id, AccessRole.MANAGER)
+    require_ledger_owner(db, current_user, ledger_id)
     delete_ledger(db, ledger_id)
     return MessageResponse(message="Ledger deleted.")

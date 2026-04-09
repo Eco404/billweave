@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Alert, Button, Form, Input, Tag, Typography, message } from 'antd';
 
 import { api } from '../../api/client';
+import { formatPermissionGroup } from '../../app/format';
 import type { CurrentUser } from '../../api/types';
 import { MobilePage } from '../components/MobilePage';
 
@@ -75,8 +76,8 @@ export function MobileAccountSettingsPage({ user }: MobileAccountSettingsPagePro
           <Typography.Text>{user.username}</Typography.Text>
           {user.email ? <Typography.Text type="secondary">{user.email}</Typography.Text> : null}
           <div>
-            <Tag color={user.is_superadmin ? 'gold' : 'default'}>
-              {user.is_superadmin ? 'superadmin' : 'normal'}
+            <Tag color={user.permission_group === 'superadmin' ? 'gold' : user.permission_group === 'admin' ? 'blue' : 'default'}>
+              {formatPermissionGroup(user.permission_group)}
             </Tag>
           </div>
         </section>
