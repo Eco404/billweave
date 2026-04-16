@@ -12,7 +12,7 @@ from backend.app.models.expense import Expense
 from backend.app.models.expense_draft import ExpenseDraft
 from backend.app.services.expense_draft_service import clear_attachment_from_drafts
 from backend.app.services.file_service import absolute_storage_path, delete_storage_file, save_receipt_upload
-from backend.app.services.parse_service import parse_receipt_file
+from backend.app.services.parse_service import parse_receipt_file, refresh_parsed_result_warnings
 
 
 UNBOUND_ATTACHMENT_TTL_HOURS = 24
@@ -194,6 +194,26 @@ def delete_attachment(db: Session, ledger_id: int, attachment_id: int) -> None:
 def retry_receipt_job(db: Session, ledger_id: int, job_id: int) -> ReceiptParseJob:
     job = get_receipt_job(db, ledger_id, job_id)
     return parse_attachment(db, ledger_id, job.attachment_id, force=True)
+
+
+def update_receipt_job_result(
+    db: Session,
+    ledger_id: int,
+    job_id: int,
+    parsed_result_json: dict,
+) -> ReceiptParseJob:
+    job = get_receipt_job(db, ledger_id, job_id)
+    if job.status != ReceiptJobStatus.DONE:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="只有已完成解析的票据才可以更新解析结果。",
+        )
+
+    job.parsed_result_json = refresh_parsed_result_warnings(parsed_result_json)
+    job.updated_at = utcnow()
+    db.commit()
+    db.refresh(job)
+    return job
 
 
 def process_queued_jobs(db: Session, limit: int = 5) -> int:

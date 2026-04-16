@@ -3,9 +3,16 @@ from fastapi import APIRouter
 from backend.app.api.deps import CurrentUser, DBSession
 from backend.app.api.serializers import serialize_receipt_job
 from backend.app.models.enums import AccessRole
-from backend.app.schemas.receipt import ReceiptJobRead
+from backend.app.schemas.receipt import ReceiptJobRead, ReceiptJobUpdate
 from backend.app.services.access_service import require_ledger_role
-from backend.app.services.receipt_service import get_receipt_job, list_receipt_jobs, retry_receipt_job
+from backend.app.services.receipt_service import (
+    assert_attachment_write_permission,
+    get_attachment,
+    get_receipt_job,
+    list_receipt_jobs,
+    retry_receipt_job,
+    update_receipt_job_result,
+)
 
 router = APIRouter()
 
@@ -27,3 +34,17 @@ def retry_job(ledger_id: int, job_id: int, db: DBSession, current_user: CurrentU
     require_ledger_role(db, current_user, ledger_id, AccessRole.EDITOR)
     return serialize_receipt_job(retry_receipt_job(db, ledger_id, job_id))
 
+
+@router.patch("/{job_id}", response_model=ReceiptJobRead)
+def patch_job(
+    ledger_id: int,
+    job_id: int,
+    payload: ReceiptJobUpdate,
+    db: DBSession,
+    current_user: CurrentUser,
+) -> ReceiptJobRead:
+    actual_role = require_ledger_role(db, current_user, ledger_id, AccessRole.EDITOR)
+    job = get_receipt_job(db, ledger_id, job_id)
+    attachment = get_attachment(db, ledger_id, job.attachment_id)
+    assert_attachment_write_permission(db, attachment, actor_user_id=current_user.id, actor_role=actual_role)
+    return serialize_receipt_job(update_receipt_job_result(db, ledger_id, job_id, payload.parsed_result_json))

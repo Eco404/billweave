@@ -541,7 +541,9 @@ export function MobileLedgerViewPage() {
                               <div className="mobile-expense-line secondary">
                                 {getExpenseDetailText(expense, memberNameMap) || '无分摊条目'}
                               </div>
-                              <div className="mobile-expense-line tertiary">{expense.note || '无备注'}</div>
+                              <div className="mobile-expense-line tertiary">
+                                {expense.note ? `${expenseDate?.format('HH:mm') ?? '--:--'} · ${expense.note}` : expenseDate?.format('HH:mm') ?? '--:--'}
+                              </div>
                             </div>
                             <div className="mobile-expense-side">
                               {expense.is_locked ? <div className="mobile-expense-settled">已结清</div> : null}

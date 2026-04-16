@@ -218,7 +218,6 @@ export function MobileSettlementPreviewPage() {
           )
         : (
             <Button
-              type="primary"
               block
               disabled={selectedExpenseIds.length === 0}
               loading={previewMutation.isPending}

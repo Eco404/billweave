@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { Button, Empty, Typography } from 'antd';
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 
 import { api } from '../../api/client';
@@ -41,6 +41,7 @@ export function MobileReceiptParsePage() {
   const attachmentIdNumber = Number(attachmentId);
   const sessionKey = searchParams.get('session_key');
   const receiptJobId = readSearchParamNumber(searchParams, 'receipt_job_id');
+  const [completeAction, setCompleteAction] = useState<(() => Promise<void>) | null>(null);
 
   const attachmentsQuery = useQuery({
     queryKey: ['attachments', ledgerId],
@@ -71,6 +72,9 @@ export function MobileReceiptParsePage() {
   const [parseSession, setParseSession] = useState<MobileReceiptParseSession | null>(() =>
     readMobileReceiptParseSession(sessionKey),
   );
+  const handleCompleteActionChange = useCallback((action: (() => Promise<void>) | null) => {
+    setCompleteAction(() => action);
+  }, []);
 
   useEffect(() => {
     setParseSession(readMobileReceiptParseSession(sessionKey));
@@ -106,7 +110,17 @@ export function MobileReceiptParsePage() {
       leftMode="back"
       backFallback={ledgerId ? `/mobile/ledgers/${ledgerId}` : '/mobile/ledgers'}
       stickyFooter={
-        <Button type="primary" block onClick={goBack}>
+        <Button
+          type="primary"
+          block
+          onClick={() => {
+            if (completeAction) {
+              void completeAction();
+              return;
+            }
+            goBack();
+          }}
+        >
           完成
         </Button>
       }
@@ -131,6 +145,7 @@ export function MobileReceiptParsePage() {
           directShares={parseSession?.direct_shares ?? []}
           commonShares={parseSession?.common_shares ?? []}
           onUpdate={handleUpdate}
+          onCompleteActionChange={handleCompleteActionChange}
           onClose={goBack}
         />
       )}

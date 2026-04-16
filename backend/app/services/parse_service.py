@@ -13,6 +13,8 @@ PRICE_LINE_PATTERN = re.compile(r"^(?P<name>.+?)\s{2,}(?P<amount>-?\d+[.,]\d{2})
 INLINE_PRICE_FALLBACK_PATTERN = re.compile(r"^(?P<name>.+?)\s+(?P<amount>-?\d+[.,]\d{2})(?:\s+[A-Z](?:\s*\*)?)?\s*$")
 LAST_AMOUNT_PATTERN = re.compile(r"(-?\d+[.,]\d{2})(?!.*-?\d+[.,]\d{2})")
 MULTIPLIER_PATTERN = re.compile(r"(?P<unit>\d+[.,]\d{2})\s*x\s*(?P<count>\d+)", re.IGNORECASE)
+NO_ITEMS_WARNING = "未识别到可分配的票据项目，请人工核对原始票据。"
+TOTAL_MISMATCH_WARNING = "票据总候选额与已解析项目合计不一致，请核对识别结果。"
 
 
 def _extract_pdf_text(path: Path) -> str:
@@ -154,6 +156,33 @@ def _candidate_total_from_items(items: list[dict[str, Any]]) -> float | None:
     if not has_candidate:
         return None
     return round(total_cents / 100, 2)
+
+
+def refresh_parsed_result_warnings(parsed_result: dict[str, Any]) -> dict[str, Any]:
+    normalized = dict(parsed_result)
+    items = normalized.get("items")
+    normalized_items = items if isinstance(items, list) else []
+    total_amount_candidate = normalized.get("total_amount_candidate")
+    item_total_candidate = _candidate_total_from_items(normalized_items)
+    warnings = normalized.get("warnings")
+    retained_warnings = [
+        warning
+        for warning in (warnings if isinstance(warnings, list) else [])
+        if isinstance(warning, str) and warning not in {TOTAL_MISMATCH_WARNING, NO_ITEMS_WARNING}
+    ]
+
+    if not normalized_items:
+        retained_warnings.append(NO_ITEMS_WARNING)
+
+    if (
+        isinstance(total_amount_candidate, (int, float))
+        and item_total_candidate is not None
+        and abs(float(total_amount_candidate) - item_total_candidate) > 0.01
+    ):
+        retained_warnings.append(TOTAL_MISMATCH_WARNING)
+
+    normalized["warnings"] = retained_warnings
+    return normalized
 
 
 def _parse_date_candidate(raw_text: str) -> str | None:
@@ -349,7 +378,7 @@ def parse_receipt_file(path: Path, mime_type: str) -> tuple[str, dict[str, Any]]
     ignored_lines.extend(extracted_ignored_lines)
 
     if not items:
-        warnings.append("未识别到可分配的票据项目，请人工核对原始票据。")
+        warnings.append(NO_ITEMS_WARNING)
 
     explicit_total_candidate = _parse_total_candidate(normalized_text)
     item_total_candidate = _candidate_total_from_items(items)
@@ -360,7 +389,7 @@ def parse_receipt_file(path: Path, mime_type: str) -> tuple[str, dict[str, Any]]
         and item_total_candidate is not None
         and abs(explicit_total_candidate - item_total_candidate) > 0.01
     ):
-        warnings.append("票据总额与已解析项目合计不一致，请核对识别结果。")
+        warnings.append(TOTAL_MISMATCH_WARNING)
 
     parsed = {
         "merchant_candidate": merchant_candidate,
@@ -375,4 +404,4 @@ def parse_receipt_file(path: Path, mime_type: str) -> tuple[str, dict[str, Any]]
         "ignored_lines": ignored_lines[:80],
         "warnings": warnings,
     }
-    return raw_text, parsed
+    return raw_text, refresh_parsed_result_warnings(parsed)

@@ -1,7 +1,7 @@
-import { ReloadOutlined, SearchOutlined } from '@ant-design/icons';
+﻿import { ReloadOutlined, SearchOutlined } from '@ant-design/icons';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Alert, Button, Checkbox, Empty, Input, InputNumber, Modal, Select, Space, Tag, Typography, message } from 'antd';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { api } from '../api/client';
 import type {
@@ -40,6 +40,7 @@ interface ReceiptParseAssistantProps {
 
 interface ReceiptParseAssistantContentProps extends ReceiptParseAssistantProps {
   hideFooter?: boolean;
+  onCompleteActionChange?: (action: (() => Promise<void>) | null) => void;
 }
 
 interface AssignedReceiptItem extends AllocationSourceItem {
@@ -126,6 +127,39 @@ function toSourceItems(items: EditableReceiptItem[]): AllocationSourceItem[] {
   }));
 }
 
+function buildUpdatedParsedResult(
+  currentResult: ParsedReceiptResult | null,
+  editableItems: EditableReceiptItem[],
+  targetItemIds?: string[],
+): ParsedReceiptResult | null {
+  if (!currentResult) {
+    return null;
+  }
+
+  const editableItemMap = new Map(editableItems.map((item) => [item.item_id, item]));
+  const targetIdSet = targetItemIds ? new Set(targetItemIds) : null;
+
+  return {
+    ...currentResult,
+    items: currentResult.items.map((item) => {
+      if (targetIdSet && !targetIdSet.has(item.item_id)) {
+        return item;
+      }
+
+      const editableItem = editableItemMap.get(item.item_id);
+      if (!editableItem) {
+        return item;
+      }
+
+      return {
+        ...item,
+        name: editableItem.name.trim() || item.name,
+        amount_cents: parseAmountToCents(editableItem.amount),
+      };
+    }),
+  };
+}
+
 function getItemsTotalCents(items: EditableReceiptItem[]) {
   return items.reduce((sum, item) => sum + parseAmountToCents(item.amount), 0);
 }
@@ -142,7 +176,7 @@ function collectAssignedItems(
     (share.source_items ?? []).forEach((item) => {
       assigned.push({
         ...item,
-        assignment_label: `分摊 · ${memberName}`,
+        assignment_label: `分摊 / ${memberName}`,
       });
     });
   });
@@ -154,7 +188,7 @@ function collectAssignedItems(
     (share.source_items ?? []).forEach((item) => {
       assigned.push({
         ...item,
-        assignment_label: labelMembers ? `公摊 · ${labelMembers}` : '公摊',
+        assignment_label: labelMembers ? `公摊 / ${labelMembers}` : '公摊',
       });
     });
   });
@@ -174,6 +208,7 @@ export function ReceiptParseAssistantContent({
   onUpdate,
   onClose,
   hideFooter = false,
+  onCompleteActionChange,
 }: ReceiptParseAssistantContentProps) {
   const queryClient = useQueryClient();
   const [editableItems, setEditableItems] = useState<EditableReceiptItem[]>([]);
@@ -212,6 +247,20 @@ export function ReceiptParseAssistantContent({
     },
   });
 
+  const saveParsedResultMutation = useMutation({
+    mutationFn: async (payload: { jobId: number; parsedResultJson: ParsedReceiptResult }) =>
+      api.patch<ReceiptJob>(`/ledgers/${ledgerId}/receipt-jobs/${payload.jobId}`, {
+        parsed_result_json: payload.parsedResultJson,
+      }),
+    onSuccess: async (job) => {
+      await queryClient.invalidateQueries({ queryKey: ['receipt-jobs', ledgerId] });
+      onUpdate({ receiptJob: job });
+    },
+    onError: (error) => {
+      message.error(error instanceof Error ? error.message : '票据解析失败');
+    },
+  });
+
   const savedParsedResult = useMemo(() => normalizeParsedResult(receiptJob), [receiptJob]);
   const shouldSuppressSavedFailedJob =
     open && attachment != null && receiptJob?.status === 'failed' && !(savedParsedResult?.items?.length ?? 0);
@@ -219,6 +268,7 @@ export function ReceiptParseAssistantContent({
     parseMutation.isPending || shouldSuppressSavedFailedJob ? parseMutation.data ?? null : parseMutation.data ?? receiptJob;
   const parsedResult = useMemo(() => normalizeParsedResult(effectiveJob), [effectiveJob]);
   const editableItemsTotalCents = useMemo(() => getItemsTotalCents(editableItems), [editableItems]);
+  const displayWarnings = parsedResult?.warnings ?? [];
 
   useEffect(() => {
     if (!open) {
@@ -262,11 +312,27 @@ export function ReceiptParseAssistantContent({
     );
   };
 
+  const persistEditedItems = useCallback(async (targetItemIds?: string[]) => {
+    if (!effectiveJob || effectiveJob.status !== 'done') {
+      return;
+    }
+
+    const nextParsedResult = buildUpdatedParsedResult(parsedResult, editableItems, targetItemIds);
+    if (!nextParsedResult) {
+      return;
+    }
+
+    await saveParsedResultMutation.mutateAsync({
+      jobId: effectiveJob.id,
+      parsedResultJson: nextParsedResult,
+    });
+  }, [editableItems, effectiveJob, parsedResult, saveParsedResultMutation]);
+
   const clearSelection = () => {
     setSelectedIds([]);
   };
 
-  const handleAssignDirect = () => {
+  const handleAssignDirect = async () => {
     if (!targetMemberId) {
       message.warning('请先选择分摊成员');
       return;
@@ -288,11 +354,13 @@ export function ReceiptParseAssistantContent({
       },
     ];
     onUpdate({ directShares: nextDirectShares });
+    await persistEditedItems(selectedItems.map((item) => item.item_id));
     clearSelection();
+    setTargetMemberId(undefined);
     message.success('已新增一条分摊');
   };
 
-  const handleAssignCommon = () => {
+  const handleAssignCommon = async () => {
     if (selectedItems.length === 0) {
       message.warning('请先勾选要分配的项目');
       return;
@@ -315,9 +383,26 @@ export function ReceiptParseAssistantContent({
       },
     ];
     onUpdate({ commonShares: nextCommonShares });
+    await persistEditedItems(selectedItems.map((item) => item.item_id));
     clearSelection();
+    setCommonParticipantIds([]);
+    setCommonWeights([]);
     message.success('已新增一条公摊');
   };
+
+  const handleComplete = useCallback(async () => {
+    await persistEditedItems();
+    onClose();
+  }, [onClose, persistEditedItems]);
+
+  useEffect(() => {
+    if (!onCompleteActionChange) {
+      return;
+    }
+
+    onCompleteActionChange(handleComplete);
+    return () => onCompleteActionChange(null);
+  }, [onCompleteActionChange, handleComplete]);
 
   const renderAssignmentCard = () => (
     <div className={`receipt-parse-assistant__card${mode === 'mobile' ? ' mobile' : ''}`}>
@@ -473,7 +558,7 @@ export function ReceiptParseAssistantContent({
                 {parsedResult?.date_candidate ? <Tag>{parsedResult.date_candidate}</Tag> : null}
                 {(parsedResult?.total_amount_candidate != null || editableItemsTotalCents !== 0) ? (
                   <Tag color="blue">
-                    {`总额候选 ${(
+                    {`总候选额 ${(
                       parsedResult?.total_amount_candidate ??
                       (editableItemsTotalCents !== 0 ? editableItemsTotalCents / 100 : 0)
                     ).toFixed(2)}`}
@@ -491,11 +576,11 @@ export function ReceiptParseAssistantContent({
             </Button>
           </div>
 
-          {parsedResult?.warnings?.length ? (
+          {displayWarnings.length ? (
             <Alert
               type="warning"
-              message={parsedResult.warnings[0]}
-              description={parsedResult.warnings.length > 1 ? parsedResult.warnings.slice(1).join(' ') : undefined}
+              message={displayWarnings[0]}
+              description={displayWarnings.length > 1 ? displayWarnings.slice(1).join(' ') : undefined}
             />
           ) : null}
 
@@ -533,7 +618,7 @@ export function ReceiptParseAssistantContent({
             <>
               <div className="receipt-parse-assistant__section-header">
                 <Typography.Text strong>{`已分配项目 (${assignedItems.length})`}</Typography.Text>
-                <Typography.Text type="secondary">移除对应的分摊或公摊后，这些项目会重新可选</Typography.Text>
+                <Typography.Text type="secondary">移除对应的分摊或公摊后，这些项目会重新可选。</Typography.Text>
               </div>
               <div className="receipt-parse-assistant__list">
                 {assignedItems.map((item) => (
@@ -568,7 +653,7 @@ export function ReceiptParseAssistantContent({
 
           {hideFooter ? null : (
             <div className="receipt-parse-assistant__footer">
-              <Button type="primary" onClick={onClose}>
+              <Button type="primary" onClick={() => void handleComplete()}>
                 完成
               </Button>
             </div>
@@ -594,3 +679,5 @@ export function ReceiptParseAssistantModal(props: ReceiptParseAssistantProps) {
     </Modal>
   );
 }
+
+

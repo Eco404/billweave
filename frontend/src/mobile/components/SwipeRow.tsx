@@ -20,6 +20,18 @@ interface SwipeRowProps {
 // plus an extra leading gap so the opened card doesn't touch the first button.
 const ACTION_WIDTH = 42;
 const ACTION_LEADING_GAP = 10;
+const SWIPE_DIRECTION_THRESHOLD = 18;
+const SWIPE_LOCK_RATIO = 1.25;
+const SWIPE_OPEN_THRESHOLD_RATIO = 0.45;
+
+function setMobileSwipeScrollLock(locked: boolean) {
+  if (typeof document === 'undefined') {
+    return;
+  }
+
+  document.documentElement.classList.toggle('mobile-swipe-gesture-active', locked);
+  document.body.classList.toggle('mobile-swipe-gesture-active', locked);
+}
 
 export function SwipeRow({ children, actions, disabled = false }: SwipeRowProps) {
   const rowId = useId();
@@ -29,8 +41,10 @@ export function SwipeRow({ children, actions, disabled = false }: SwipeRowProps)
   const dragRef = useRef({
     active: false,
     startX: 0,
+    startY: 0,
     startOffset: 0,
     moved: false,
+    axis: 'pending' as 'pending' | 'horizontal' | 'vertical',
   });
   const suppressClickRef = useRef(false);
 
@@ -71,8 +85,10 @@ export function SwipeRow({ children, actions, disabled = false }: SwipeRowProps)
     dragRef.current = {
       active: true,
       startX: event.clientX,
+      startY: event.clientY,
       startOffset: offset,
       moved: false,
+      axis: 'pending',
     };
     suppressClickRef.current = false;
     setTransitionEnabled(false);
@@ -85,9 +101,39 @@ export function SwipeRow({ children, actions, disabled = false }: SwipeRowProps)
     }
 
     const deltaX = event.clientX - dragRef.current.startX;
+    const deltaY = event.clientY - dragRef.current.startY;
+    const absDeltaX = Math.abs(deltaX);
+    const absDeltaY = Math.abs(deltaY);
+
+    if (dragRef.current.axis === 'pending') {
+      if (absDeltaX < SWIPE_DIRECTION_THRESHOLD && absDeltaY < SWIPE_DIRECTION_THRESHOLD) {
+        return;
+      }
+
+      if (absDeltaX >= SWIPE_DIRECTION_THRESHOLD && absDeltaX > absDeltaY * SWIPE_LOCK_RATIO) {
+        dragRef.current.axis = 'horizontal';
+        setMobileSwipeScrollLock(true);
+      } else if (absDeltaY >= SWIPE_DIRECTION_THRESHOLD && absDeltaY > absDeltaX) {
+        dragRef.current.axis = 'vertical';
+        dragRef.current.active = false;
+        setTransitionEnabled(true);
+        if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+          event.currentTarget.releasePointerCapture(event.pointerId);
+        }
+        return;
+      } else {
+        return;
+      }
+    }
+
+    if (dragRef.current.axis !== 'horizontal') {
+      return;
+    }
+
+    event.preventDefault();
     const nextOffset = Math.max(-maxOffset, Math.min(0, dragRef.current.startOffset + deltaX));
 
-    if (Math.abs(deltaX) > 8) {
+    if (absDeltaX > SWIPE_DIRECTION_THRESHOLD) {
       dragRef.current.moved = true;
       suppressClickRef.current = true;
     }
@@ -100,15 +146,29 @@ export function SwipeRow({ children, actions, disabled = false }: SwipeRowProps)
       return;
     }
 
+    const wasHorizontalSwipe = dragRef.current.axis === 'horizontal';
     dragRef.current.active = false;
+    dragRef.current.axis = 'pending';
+    setMobileSwipeScrollLock(false);
     setTransitionEnabled(true);
-    const nextOffset = offset <= -maxOffset / 3 ? -maxOffset : 0;
+    if (!wasHorizontalSwipe) {
+      return;
+    }
+
+    const nextOffset = offset <= -maxOffset * SWIPE_OPEN_THRESHOLD_RATIO ? -maxOffset : 0;
     setOffset(nextOffset);
 
     if (nextOffset < 0) {
       window.dispatchEvent(new CustomEvent('mobile-swipe-open', { detail: { rowId } }));
     }
   };
+
+  useEffect(
+    () => () => {
+      setMobileSwipeScrollLock(false);
+    },
+    [],
+  );
 
   return (
     <div ref={rowRef} className="mobile-swipe-row">

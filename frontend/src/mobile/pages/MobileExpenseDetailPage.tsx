@@ -132,6 +132,16 @@ export function MobileExpenseDetailPage() {
                 <div className="mobile-detail-value">{payerModeLabel(expense.payer_mode)}</div>
               </div>
             </div>
+            {expense.shares.length > 0 ? (
+              <div className="mobile-chip-row" style={{ marginTop: 16 }}>
+                {expense.shares.map((share) => (
+                  <span key={`hero-share-${share.member_id}`} className="mobile-chip">
+                    {memberNameMap.get(share.member_id) ?? `成员 ${share.member_id}`}
+                    <strong>{formatCents(share.amount_cents)}</strong>
+                  </span>
+                ))}
+              </div>
+            ) : null}
           </section>
 
           <MobilePanelCard>

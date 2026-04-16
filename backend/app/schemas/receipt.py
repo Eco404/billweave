@@ -31,6 +31,10 @@ class ReceiptJobRead(APIModel):
     finished_at: datetime | None = None
 
 
+class ReceiptJobUpdate(APIModel):
+    parsed_result_json: dict[str, Any]
+
+
 class AttachmentUploadResponse(APIModel):
     attachment: AttachmentRead
     receipt_job: ReceiptJobRead | None = None

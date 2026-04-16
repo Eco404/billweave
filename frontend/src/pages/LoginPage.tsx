@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Button, Card, Checkbox, Form, Input, Typography, message } from 'antd';
 
 import { api } from '../api/client';
@@ -15,6 +16,7 @@ interface LoginValues {
 
 export function LoginPage({ onDone }: LoginPageProps) {
   const [form] = Form.useForm<LoginValues>();
+  const [submitting, setSubmitting] = useState(false);
 
   return (
     <div className="center-screen">
@@ -25,9 +27,17 @@ export function LoginPage({ onDone }: LoginPageProps) {
           layout="vertical"
           initialValues={{ remember_me: true }}
           onFinish={async (values) => {
-            await api.post<CurrentUser>('/auth/login', values);
-            message.success('登录成功');
-            await onDone();
+            if (submitting) {
+              return;
+            }
+            setSubmitting(true);
+            try {
+              await api.post<CurrentUser>('/auth/login', values);
+              message.success({ content: '登录成功', key: 'login-success' });
+              await onDone();
+            } finally {
+              setSubmitting(false);
+            }
           }}
         >
           <Form.Item label="用户名" name="username" rules={[{ required: true, message: '请输入用户名' }]}>
@@ -39,7 +49,7 @@ export function LoginPage({ onDone }: LoginPageProps) {
           <Form.Item name="remember_me" valuePropName="checked" style={{ marginTop: -4 }}>
             <Checkbox>保持登录</Checkbox>
           </Form.Item>
-          <Button type="primary" htmlType="submit" block>
+          <Button type="primary" htmlType="submit" block loading={submitting}>
             登录
           </Button>
         </Form>
