@@ -5,11 +5,13 @@ import { useParams } from 'react-router-dom';
 
 import { api } from '../api/client';
 import type { Expense, Ledger, LedgerBalanceRow, LedgerMember, SettlementBatch, UserOption } from '../api/types';
+import { filterExpensesByRelatedMember } from '../app/expenseRelations';
 import { formatCents, formatDate, formatDateTime, formatUserLabel, parseApiDateTime } from '../app/format';
 import { BalanceTag } from '../components/BalanceTag';
 import { LedgerFormModal } from '../components/LedgerFormModal';
 import { LedgerWorkspaceNav } from '../components/LedgerWorkspaceNav';
 import { MemberFormModal } from '../components/MemberFormModal';
+import { RelatedExpensesModal } from '../components/RelatedExpensesModal';
 import { SettlementBatchDetailModal } from '../components/SettlementBatchDetailModal';
 
 interface LedgerManagePageProps {
@@ -45,6 +47,7 @@ export function LedgerManagePage({ currentUserId }: LedgerManagePageProps) {
   const [memberModalOpen, setMemberModalOpen] = useState(false);
   const [editingMember, setEditingMember] = useState<LedgerMember | null>(null);
   const [detailBatch, setDetailBatch] = useState<SettlementBatch | null>(null);
+  const [relatedMember, setRelatedMember] = useState<{ id: number; name: string } | null>(null);
 
   const ledgerQuery = useQuery({
     queryKey: ['ledger', ledgerId],
@@ -114,6 +117,12 @@ export function LedgerManagePage({ currentUserId }: LedgerManagePageProps) {
   const members = membersQuery.data ?? [];
   const expenses = expensesQuery.data ?? [];
   const expenseMap = useMemo(() => new Map(expenses.map((expense) => [expense.id, expense])), [expenses]);
+  const relatedExpenses = useMemo(() => {
+    if (!relatedMember) {
+      return [];
+    }
+    return filterExpensesByRelatedMember(expenses, relatedMember.id);
+  }, [expenses, relatedMember]);
   const userOptions = userOptionsQuery.data ?? [];
   const userNameMap = new Map(userOptions.map((item) => [item.id, formatUserLabel(item.username, item.email)]));
   const canManageMembers = ledger?.current_user_role === 'manager';
@@ -225,6 +234,10 @@ export function LedgerManagePage({ currentUserId }: LedgerManagePageProps) {
           loading={balancesQuery.isLoading}
           dataSource={balancesQuery.data ?? []}
           pagination={false}
+          onRow={(record) => ({
+            onClick: () => setRelatedMember({ id: record.member_id, name: record.member_name }),
+            style: { cursor: 'pointer' },
+          })}
           columns={[
             { title: '成员', dataIndex: 'member_name' },
             { title: '已付款', render: (_, record) => formatCents(record.paid_total_cents) },
@@ -322,6 +335,15 @@ export function LedgerManagePage({ currentUserId }: LedgerManagePageProps) {
         expenses={expenses}
         members={members}
         onClose={() => setDetailBatch(null)}
+      />
+
+      <RelatedExpensesModal
+        open={Boolean(relatedMember)}
+        ledgerId={ledgerId}
+        memberName={relatedMember?.name ?? ''}
+        expenses={relatedExpenses}
+        members={members}
+        onClose={() => setRelatedMember(null)}
       />
     </div>
   );

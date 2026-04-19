@@ -448,6 +448,7 @@ def list_expenses_page(
     limit: int = 100,
     keyword: str | None = None,
     payer_member_id: int | None = None,
+    consumer_member_id: int | None = None,
     lock_state: str = "all",
     date_from: datetime | None = None,
     date_to: datetime | None = None,
@@ -476,6 +477,17 @@ def list_expenses_page(
             )
         )
         filters.append(or_(Expense.payer_member_id == payer_member_id, payer_match))
+
+    if consumer_member_id is not None:
+        consumer_match = exists(
+            select(1)
+            .select_from(ExpenseShare)
+            .where(
+                ExpenseShare.expense_id == Expense.id,
+                ExpenseShare.member_id == consumer_member_id,
+            )
+        )
+        filters.append(consumer_match)
 
     if lock_state == "locked":
         filters.append(settled_exists)

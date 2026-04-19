@@ -505,7 +505,7 @@ export function ExpenseEditorModal({
     }
 
     noteSuggestions.push(note);
-    if (noteSuggestions.length >= 8) {
+    if (noteSuggestions.length >= 30) {
       break;
     }
   }

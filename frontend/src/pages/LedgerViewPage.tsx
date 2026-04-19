@@ -20,6 +20,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { api } from '../api/client';
 import type { Attachment, Expense, ExpenseDraft, Ledger, LedgerMember, ReceiptJob, UserOption } from '../api/types';
 import { canMutateExpense } from '../app/expensePermissions';
+import { getExpenseConsumerMemberIds } from '../app/expenseRelations';
 import { formatCents, formatDateTime, formatDraftRemainingTime, parseApiDateTime } from '../app/format';
 import { ExpenseDetailModal } from '../components/ExpenseDetailModal';
 import { ExpenseEditorModal } from '../components/ExpenseEditorModal';
@@ -84,6 +85,7 @@ export function LedgerViewPage({ mode, currentUserId }: LedgerViewPageProps) {
   } | null>(null);
   const [keyword, setKeyword] = useState('');
   const [payerMemberId, setPayerMemberId] = useState<number | undefined>(undefined);
+  const [consumerMemberId, setConsumerMemberId] = useState<number | undefined>(undefined);
   const [lockedFilter, setLockedFilter] = useState<'all' | 'locked' | 'unlocked'>('all');
   const [dateRange, setDateRange] = useState<[Dayjs | null, Dayjs | null] | null>(null);
 
@@ -272,6 +274,10 @@ export function LedgerViewPage({ mode, currentUserId }: LedgerViewPageProps) {
           return false;
         }
 
+        if (consumerMemberId && !getExpenseConsumerMemberIds(expense).includes(consumerMemberId)) {
+          return false;
+        }
+
         if (lockedFilter === 'locked' && !expense.is_locked) {
           return false;
         }
@@ -310,7 +316,7 @@ export function LedgerViewPage({ mode, currentUserId }: LedgerViewPageProps) {
         }
         return right.id - left.id;
       });
-  }, [dateRange, expensesQuery.data, keyword, lockedFilter, memberNameMap, payerMemberId]);
+  }, [consumerMemberId, dateRange, expensesQuery.data, keyword, lockedFilter, memberNameMap, payerMemberId]);
 
   useEffect(() => {
     if (!ledgerId || mode !== 'entry' || !ledger) {
@@ -399,6 +405,13 @@ export function LedgerViewPage({ mode, currentUserId }: LedgerViewPageProps) {
             options={members.map((member) => ({ value: member.id, label: member.name }))}
           />
           <Select
+            allowClear
+            placeholder="消费成员"
+            value={consumerMemberId}
+            onChange={(value) => setConsumerMemberId(value)}
+            options={members.map((member) => ({ value: member.id, label: member.name }))}
+          />
+          <Select
             value={lockedFilter}
             onChange={setLockedFilter}
             options={[
@@ -420,6 +433,7 @@ export function LedgerViewPage({ mode, currentUserId }: LedgerViewPageProps) {
             onClick={() => {
               setKeyword('');
               setPayerMemberId(undefined);
+              setConsumerMemberId(undefined);
               setLockedFilter('all');
               setDateRange(null);
             }}

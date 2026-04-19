@@ -14,6 +14,7 @@ import type {
 } from '../api/types';
 import { centsToAmountNumber, formatCents, parseAmountToCents } from '../app/format';
 import { syncParticipantWeights, type DraftCommonShare, type DraftDirectShare } from '../app/allocations';
+import { collectAssignedReceiptItems } from '../app/receiptAssignments';
 
 interface EditableReceiptItem extends ParsedReceiptItem {
   amount: number | null;
@@ -41,10 +42,6 @@ interface ReceiptParseAssistantProps {
 interface ReceiptParseAssistantContentProps extends ReceiptParseAssistantProps {
   hideFooter?: boolean;
   onCompleteActionChange?: (action: (() => Promise<void>) | null) => void;
-}
-
-interface AssignedReceiptItem extends AllocationSourceItem {
-  assignment_label: string;
 }
 
 function buildRawTextPreview(item: { name: string; raw_text: string }) {
@@ -164,38 +161,6 @@ function getItemsTotalCents(items: EditableReceiptItem[]) {
   return items.reduce((sum, item) => sum + parseAmountToCents(item.amount), 0);
 }
 
-function collectAssignedItems(
-  directShares: DraftDirectShare[],
-  commonShares: DraftCommonShare[],
-  memberNameMap: Map<number, string>,
-): AssignedReceiptItem[] {
-  const assigned: AssignedReceiptItem[] = [];
-
-  directShares.forEach((share) => {
-    const memberName = share.member_id ? memberNameMap.get(share.member_id) ?? `成员 ${share.member_id}` : '未指定成员';
-    (share.source_items ?? []).forEach((item) => {
-      assigned.push({
-        ...item,
-        assignment_label: `分摊 / ${memberName}`,
-      });
-    });
-  });
-
-  commonShares.forEach((share) => {
-    const labelMembers = (share.participant_ids ?? [])
-      .map((memberId) => memberNameMap.get(memberId) ?? `成员 ${memberId}`)
-      .join(' / ');
-    (share.source_items ?? []).forEach((item) => {
-      assigned.push({
-        ...item,
-        assignment_label: labelMembers ? `公摊 / ${labelMembers}` : '公摊',
-      });
-    });
-  });
-
-  return assigned;
-}
-
 export function ReceiptParseAssistantContent({
   mode,
   open,
@@ -221,7 +186,7 @@ export function ReceiptParseAssistantContent({
 
   const memberNameMap = useMemo(() => new Map(members.map((member) => [member.id, member.name])), [members]);
   const assignedItems = useMemo(
-    () => collectAssignedItems(directShares, commonShares, memberNameMap),
+    () => collectAssignedReceiptItems(directShares, commonShares, memberNameMap),
     [commonShares, directShares, memberNameMap],
   );
   const assignedItemIds = useMemo(() => new Set(assignedItems.map((item) => item.item_id)), [assignedItems]);

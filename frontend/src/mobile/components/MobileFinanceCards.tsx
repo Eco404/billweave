@@ -35,9 +35,7 @@ export function MobileExpensePreviewCard({
               <Typography.Text type="secondary">{formatDateTime(expense.expense_date)}</Typography.Text>
             </div>
             <div className="mobile-select-caption">{getExpensePayerText(expense, memberNameMap)}</div>
-            <div className="mobile-select-caption">
-              {getExpenseDetailText(expense, memberNameMap) || '无分摊条目'}
-            </div>
+            <div className="mobile-select-caption">{getExpenseDetailText(expense, memberNameMap) || '无分摊条目'}</div>
             <div className="mobile-select-caption">{expense.note || '无备注'}</div>
           </div>
         </div>
@@ -50,16 +48,34 @@ export function MobileExpensePreviewCard({
 export function MobileBalancesCard({
   title = '余额',
   balances,
+  onRowClick,
 }: {
   title?: string;
   balances: LedgerBalanceRow[];
+  onRowClick?: (balance: LedgerBalanceRow) => void;
 }) {
   return (
     <MobilePanelCard>
       <MobileCardTitle>{title}</MobileCardTitle>
       <div className="mobile-kv-list">
         {balances.map((balance) => (
-          <div key={balance.member_id} className="mobile-kv-row">
+          <div
+            key={balance.member_id}
+            className={`mobile-kv-row${onRowClick ? ' mobile-kv-row-clickable' : ''}`}
+            onClick={onRowClick ? () => onRowClick(balance) : undefined}
+            role={onRowClick ? 'button' : undefined}
+            tabIndex={onRowClick ? 0 : undefined}
+            onKeyDown={
+              onRowClick
+                ? (event) => {
+                    if (event.key === 'Enter' || event.key === ' ') {
+                      event.preventDefault();
+                      onRowClick(balance);
+                    }
+                  }
+                : undefined
+            }
+          >
             <div>
               <div className="mobile-kv-title">{balance.member_name}</div>
               <div className="mobile-kv-caption">

@@ -371,6 +371,16 @@ body {
   justify-content: flex-start;
 }
 
+.settlement-preview-results {
+  transition: opacity 0.18s ease, filter 0.18s ease;
+}
+
+.settlement-preview-results--updating {
+  opacity: 0.45;
+  filter: grayscale(1);
+  pointer-events: none;
+}
+
 .settlement-expense-table {
   border-radius: 14px;
   overflow: hidden;

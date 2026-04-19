@@ -2,6 +2,7 @@ import dayjs from 'dayjs';
 
 import type { Expense, ExpensePayer, Ledger, LedgerMember, SettlementBatch } from '../api/types';
 import { formatCents, formatDate, parseApiDateTime } from '../app/format';
+import { filterExpensesByRelatedMember as filterRelatedExpenses } from '../app/expenseRelations';
 
 export const MOBILE_WEEKDAY_LABELS = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
 
@@ -56,6 +57,10 @@ export function sortExpensesNewestFirst(expenses: Expense[]) {
     }
     return right.id - left.id;
   });
+}
+
+export function filterExpensesByRelatedMember(expenses: Expense[], memberId: number) {
+  return filterRelatedExpenses(expenses, memberId);
 }
 
 export interface MobileMonthGroup {

@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useMutation } from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import { Alert, Button, Modal, Popconfirm, Space, Table, Tag, Typography, message } from 'antd';
 
-import { formatCents, formatDateTime, parseApiDateTime } from '../app/format';
 import type { Expense, LedgerMember, SettlementBatch, SettlementPreview } from '../api/types';
+import { filterExpensesByRelatedMember } from '../app/expenseRelations';
+import { formatCents, formatDateTime, parseApiDateTime } from '../app/format';
 import { BalanceTag } from './BalanceTag';
 import { ExpenseDetailModal } from './ExpenseDetailModal';
+import { RelatedExpensesModal } from './RelatedExpensesModal';
 
 interface SettlementPreviewModalProps {
   open: boolean;
@@ -16,16 +18,6 @@ interface SettlementPreviewModalProps {
   canConfirm: boolean;
   onClose: () => void;
   onConfirmed: () => Promise<void> | void;
-}
-
-function payerText(expense: Expense, memberNameMap: Map<number, string>) {
-  if (expense.payers.length === 0) {
-    return memberNameMap.get(expense.payer_member_id) ?? `成员 ${expense.payer_member_id}`;
-  }
-
-  return expense.payers
-    .map((payer) => `${memberNameMap.get(payer.member_id) ?? `成员 ${payer.member_id}`} ${formatCents(payer.amount_cents)}`)
-    .join(' / ');
 }
 
 function sortExpensesNewestFirst(expenses: Expense[]) {
@@ -39,6 +31,16 @@ function sortExpensesNewestFirst(expenses: Expense[]) {
   });
 }
 
+function payerText(expense: Expense, memberNameMap: Map<number, string>) {
+  if (expense.payers.length === 0) {
+    return memberNameMap.get(expense.payer_member_id) ?? `成员 ${expense.payer_member_id}`;
+  }
+
+  return expense.payers
+    .map((payer) => `${memberNameMap.get(payer.member_id) ?? `成员 ${payer.member_id}`} ${formatCents(payer.amount_cents)}`)
+    .join(' / ');
+}
+
 export function SettlementPreviewModal({
   open,
   ledgerId,
@@ -50,66 +52,87 @@ export function SettlementPreviewModal({
   onConfirmed,
 }: SettlementPreviewModalProps) {
   const [selectedExpenseIds, setSelectedExpenseIds] = useState<number[]>([]);
-  const [preview, setPreview] = useState<SettlementPreview | null>(null);
   const [detailExpense, setDetailExpense] = useState<Expense | null>(null);
+  const [relatedMember, setRelatedMember] = useState<{ id: number; name: string } | null>(null);
+  const [confirmOpen, setConfirmOpen] = useState(false);
 
   const memberNameMap = useMemo(() => new Map(members.map((member) => [member.id, member.name])), [members]);
   const unsettledExpenses = useMemo(
     () => sortExpensesNewestFirst(expenses.filter((expense) => !expense.is_locked)),
     [expenses],
   );
-  const normalizedSelectedIds = [...selectedExpenseIds].sort((left, right) => left - right);
-  const normalizedPreviewIds = [...(preview?.expense_ids ?? [])].sort((left, right) => left - right);
+  const normalizedSelectedIds = useMemo(
+    () => [...selectedExpenseIds].sort((left, right) => left - right),
+    [selectedExpenseIds],
+  );
+  const selectionKey = normalizedSelectedIds.join(',');
+
+  const previewQuery = useQuery({
+    queryKey: ['settlement-preview', ledgerId, selectionKey],
+    queryFn: async () => {
+      const response = await fetch(`/api/ledgers/${ledgerId}/settlements/preview`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ expense_ids: normalizedSelectedIds }),
+      });
+      const payload = await response.json();
+      if (!response.ok) {
+        throw new Error(typeof payload?.detail === 'string' ? payload.detail : '结算预览失败');
+      }
+      return payload as SettlementPreview;
+    },
+    enabled: open && canPreview && normalizedSelectedIds.length > 0,
+    placeholderData: (previousData) => previousData,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+    retry: false,
+  });
+
+  const preview = previewQuery.data ?? null;
+  const normalizedPreviewIds = useMemo(
+    () => [...(preview?.expense_ids ?? [])].sort((left, right) => left - right),
+    [preview],
+  );
   const isPreviewStale =
     preview !== null &&
     (normalizedPreviewIds.length !== normalizedSelectedIds.length ||
       normalizedPreviewIds.some((expenseId, index) => expenseId !== normalizedSelectedIds[index]));
 
-  const previewMutation = useMutation({
-    mutationFn: (expenseIds: number[]) =>
-      fetch(`/api/ledgers/${ledgerId}/settlements/preview`, {
-        method: 'POST',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ expense_ids: expenseIds }),
-      }).then(async (response) => {
-        const payload = await response.json();
-        if (!response.ok) {
-          throw new Error(typeof payload?.detail === 'string' ? payload.detail : '结算预览失败');
-        }
-        return payload as SettlementPreview;
-      }),
-    onSuccess: (data) => {
-      setPreview(data);
-    },
-    onError: (error) => {
-      message.error(error instanceof Error ? error.message : '结算预览失败');
-    },
-  });
+  const relatedExpenses = useMemo(() => {
+    if (!relatedMember) {
+      return [];
+    }
+    const selectedIds = new Set(selectedExpenseIds);
+    return filterExpensesByRelatedMember(
+      unsettledExpenses.filter((expense) => selectedIds.has(expense.id)),
+      relatedMember.id,
+    );
+  }, [relatedMember, selectedExpenseIds, unsettledExpenses]);
 
   const confirmMutation = useMutation({
-    mutationFn: () =>
-      fetch(`/api/ledgers/${ledgerId}/settlement-batches/confirm`, {
+    mutationFn: async () => {
+      const response = await fetch(`/api/ledgers/${ledgerId}/settlement-batches/confirm`, {
         method: 'POST',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           scope_hash: preview?.scope_hash,
           mode: 'manual',
-          expense_ids: selectedExpenseIds,
+          expense_ids: normalizedSelectedIds,
         }),
-      }).then(async (response) => {
-        const payload = await response.json();
-        if (!response.ok) {
-          throw new Error(typeof payload?.detail === 'string' ? payload.detail : '确认结算失败');
-        }
-        return payload as SettlementBatch;
-      }),
+      });
+      const payload = await response.json();
+      if (!response.ok) {
+        throw new Error(typeof payload?.detail === 'string' ? payload.detail : '确认结算失败');
+      }
+      return payload as SettlementBatch;
+    },
     onSuccess: async () => {
       message.success('结算已确认');
       await onConfirmed();
-      setPreview(null);
       setDetailExpense(null);
+      setRelatedMember(null);
       onClose();
     },
     onError: (error) => {
@@ -120,22 +143,40 @@ export function SettlementPreviewModal({
   useEffect(() => {
     if (!open) {
       setSelectedExpenseIds([]);
-      setPreview(null);
       setDetailExpense(null);
+      setRelatedMember(null);
+      setConfirmOpen(false);
       return;
     }
 
     const defaultIds = unsettledExpenses.map((expense) => expense.id);
-    setSelectedExpenseIds(defaultIds);
+    setSelectedExpenseIds((current) => {
+      const currentSorted = [...current].sort((left, right) => left - right);
+      if (
+        currentSorted.length === defaultIds.length &&
+        currentSorted.every((expenseId, index) => expenseId === defaultIds[index])
+      ) {
+        return current;
+      }
+      return defaultIds;
+    });
+  }, [open, unsettledExpenses]);
 
-    if (defaultIds.length > 0 && canPreview) {
-      previewMutation.mutate(defaultIds);
-    } else {
-      setPreview(null);
+  useEffect(() => {
+    if (!previewQuery.isError) {
+      return;
     }
-  }, [canPreview, open, unsettledExpenses]);
+    message.error(previewQuery.error instanceof Error ? previewQuery.error.message : '结算预览失败');
+  }, [previewQuery.error, previewQuery.errorUpdatedAt, previewQuery.isError]);
 
-  const confirmDisabled = !canConfirm || !preview || selectedExpenseIds.length === 0 || isPreviewStale;
+  const confirmDisabled =
+    !canConfirm || !preview || selectedExpenseIds.length === 0 || isPreviewStale || previewQuery.isFetching;
+
+  useEffect(() => {
+    if (confirmDisabled && confirmOpen) {
+      setConfirmOpen(false);
+    }
+  }, [confirmDisabled, confirmOpen]);
 
   return (
     <>
@@ -154,16 +195,9 @@ export function SettlementPreviewModal({
           ) : (
             <>
               <Space wrap className="workspace-actions">
-                <Button
-                  disabled={!canPreview || selectedExpenseIds.length === 0}
-                  loading={previewMutation.isPending}
-                  onClick={() => previewMutation.mutate(selectedExpenseIds)}
-                >
-                  更新预览
-                </Button>
                 <Button onClick={() => setSelectedExpenseIds(unsettledExpenses.map((expense) => expense.id))}>全选</Button>
                 <Button onClick={() => setSelectedExpenseIds([])}>清空选择</Button>
-                <Tag color="cyan">已选 {selectedExpenseIds.length} 笔</Tag>
+                <Tag color="cyan">{`已选 ${selectedExpenseIds.length} 笔`}</Tag>
               </Space>
 
               <div className="settlement-expense-table">
@@ -207,15 +241,29 @@ export function SettlementPreviewModal({
               </div>
 
               {selectedExpenseIds.length === 0 ? <Alert type="warning" message="请至少选择一笔账单后再生成预览。" /> : null}
-              {isPreviewStale ? <Alert type="warning" message="结算范围已变更，请先点击“更新预览”再确认结算。" /> : null}
+              {selectedExpenseIds.length > 0 && previewQuery.isFetching && !preview ? (
+                <Alert type="info" message="正在更新结算预览..." />
+              ) : null}
 
               {preview ? (
-                <div className="stack">
+                <div
+                  className={[
+                    'stack',
+                    'settlement-preview-results',
+                    previewQuery.isFetching ? 'settlement-preview-results--updating' : '',
+                  ]
+                    .filter(Boolean)
+                    .join(' ')}
+                >
                   <Table
                     rowKey="member_id"
                     pagination={false}
                     size="small"
                     dataSource={preview.balances}
+                    onRow={(record) => ({
+                      onClick: () => setRelatedMember({ id: record.member_id, name: record.member_name }),
+                      style: { cursor: 'pointer' },
+                    })}
                     columns={[
                       { title: '成员', dataIndex: 'member_name' },
                       { title: '已付款', render: (_, record) => formatCents(record.paid_total_cents) },
@@ -250,11 +298,15 @@ export function SettlementPreviewModal({
               <Space className="modal-actions modal-actions-left">
                 {canConfirm ? (
                   <Popconfirm
+                    open={confirmOpen}
                     title="确认执行这次结算？"
                     description="确认后，选中的账单会被锁定为已结算。"
                     okText="确认结算"
                     cancelText="取消"
                     disabled={confirmDisabled}
+                    okButtonProps={{ disabled: confirmDisabled, loading: confirmMutation.isPending }}
+                    onOpenChange={(nextOpen) => setConfirmOpen(confirmDisabled ? false : nextOpen)}
+                    onCancel={() => setConfirmOpen(false)}
                     onConfirm={() => confirmMutation.mutate()}
                   >
                     <Button type="primary" disabled={confirmDisabled} loading={confirmMutation.isPending}>
@@ -275,6 +327,15 @@ export function SettlementPreviewModal({
         expense={detailExpense}
         members={members}
         onClose={() => setDetailExpense(null)}
+      />
+
+      <RelatedExpensesModal
+        open={Boolean(relatedMember)}
+        ledgerId={ledgerId}
+        memberName={relatedMember?.name ?? ''}
+        expenses={relatedExpenses}
+        members={members}
+        onClose={() => setRelatedMember(null)}
       />
     </>
   );

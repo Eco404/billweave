@@ -1,8 +1,8 @@
-import { FileSearchOutlined } from '@ant-design/icons';
+﻿import { FileSearchOutlined } from '@ant-design/icons';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button, Empty, Tag, Typography } from 'antd';
 import { useMemo } from 'react';
-import { useParams } from 'react-router-dom';
+import { useLocation, useParams } from 'react-router-dom';
 
 import { api } from '../../api/client';
 import type {
@@ -15,24 +15,27 @@ import type {
 } from '../../api/types';
 import { canMutateExpense } from '../../app/expensePermissions';
 import { formatCents, formatDateTime } from '../../app/format';
-import { MobilePage } from '../components/MobilePage';
 import { MobileCardTitle, MobilePanelCard } from '../components/MobileCard';
+import { MobilePage } from '../components/MobilePage';
 import { useMobileNavigate } from '../navigation';
-import { normalizeParsedResult } from '../receiptParse';
 import { buildMemberNameMap, fallbackPayers } from '../presentation';
+import { normalizeParsedResult } from '../receiptParse';
 
 function buildAttachmentFileUrl(ledgerId: string, attachmentId: number) {
   return `/api/ledgers/${ledgerId}/attachments/${attachmentId}/file`;
 }
 
 function payerModeLabel(mode: Expense['payer_mode']) {
-  return mode === 'multi' ? '多付款人' : '单人付款';
+  return mode === 'multi' ? '多人付款' : '单人付款';
 }
 
 export function MobileExpenseDetailPage() {
   const { ledgerId, expenseId } = useParams();
+  const location = useLocation();
   const navigate = useMobileNavigate();
   const queryClient = useQueryClient();
+  const searchParams = new URLSearchParams(location.search);
+  const readonly = searchParams.get('readonly') === '1';
 
   const ledgerQuery = useQuery({
     queryKey: ['ledger', ledgerId],
@@ -76,7 +79,7 @@ export function MobileExpenseDetailPage() {
   const commonShares = expense?.allocation_input?.common_shares ?? [];
   const attachments = (attachmentsQuery.data ?? []).filter((attachment) => attachment.expense_id === expense?.id);
   const currentUser = queryClient.getQueryData<CurrentUser>(['session']) ?? null;
-  const canEdit = expense && currentUser ? canMutateExpense(expense, ledger?.current_user_role, currentUser.id) : false;
+  const canEdit = !readonly && expense && currentUser ? canMutateExpense(expense, ledger?.current_user_role, currentUser.id) : false;
 
   const latestReceiptJobMap = useMemo(() => {
     const map = new Map<number, ReceiptJob>();
@@ -122,7 +125,19 @@ export function MobileExpenseDetailPage() {
               </div>
               {expense.is_locked ? <Tag color="green">已结清</Tag> : <Tag color="blue">未结清</Tag>}
             </div>
-            <div className="mobile-detail-grid">
+
+            {expense.shares.length > 0 ? (
+              <div className="mobile-chip-row" style={{ marginTop: 16 }}>
+                {expense.shares.map((share) => (
+                  <span key={`hero-share-${share.member_id}`} className="mobile-chip">
+                    {memberNameMap.get(share.member_id) ?? `成员 ${share.member_id}`}
+                    <strong>{formatCents(share.amount_cents)}</strong>
+                  </span>
+                ))}
+              </div>
+            ) : null}
+
+            <div className="mobile-detail-grid" style={{ marginTop: 16 }}>
               <div className="mobile-detail-cell">
                 <div className="mobile-detail-label">日期时间</div>
                 <div className="mobile-detail-value">{formatDateTime(expense.expense_date)}</div>
@@ -132,14 +147,13 @@ export function MobileExpenseDetailPage() {
                 <div className="mobile-detail-value">{payerModeLabel(expense.payer_mode)}</div>
               </div>
             </div>
-            {expense.shares.length > 0 ? (
-              <div className="mobile-chip-row" style={{ marginTop: 16 }}>
-                {expense.shares.map((share) => (
-                  <span key={`hero-share-${share.member_id}`} className="mobile-chip">
-                    {memberNameMap.get(share.member_id) ?? `成员 ${share.member_id}`}
-                    <strong>{formatCents(share.amount_cents)}</strong>
-                  </span>
-                ))}
+
+            {expense.note ? (
+              <div className="mobile-subcard" style={{ marginTop: 16 }}>
+                <div className="mobile-subcard-header">
+                  <div className="mobile-detail-label">备注</div>
+                </div>
+                <Typography.Paragraph style={{ marginBottom: 0, whiteSpace: 'pre-wrap' }}>{expense.note}</Typography.Paragraph>
               </div>
             ) : null}
           </section>
@@ -158,9 +172,9 @@ export function MobileExpenseDetailPage() {
             </div>
           </MobilePanelCard>
 
-          <MobilePanelCard>
-            <MobileCardTitle>分摊</MobileCardTitle>
-            {directShares.length > 0 ? (
+          {directShares.length > 0 ? (
+            <MobilePanelCard>
+              <MobileCardTitle>分摊</MobileCardTitle>
               <div className="mobile-kv-list">
                 {directShares.map((share) => (
                   <div key={`share-${share.member_id}-${share.amount_cents}`} className="mobile-kv-row">
@@ -171,14 +185,12 @@ export function MobileExpenseDetailPage() {
                   </div>
                 ))}
               </div>
-            ) : (
-              <Typography.Text type="secondary">无分摊条目</Typography.Text>
-            )}
-          </MobilePanelCard>
+            </MobilePanelCard>
+          ) : null}
 
-          <MobilePanelCard>
-            <MobileCardTitle>公摊</MobileCardTitle>
-            {commonShares.length > 0 ? (
+          {commonShares.length > 0 ? (
+            <MobilePanelCard>
+              <MobileCardTitle>公摊</MobileCardTitle>
               <div className="mobile-stack compact">
                 {commonShares.map((commonShare, index) => (
                   <div key={`common-share-${index}`} className="mobile-subcard">
@@ -201,29 +213,19 @@ export function MobileExpenseDetailPage() {
                   </div>
                 ))}
               </div>
-            ) : (
-              <Typography.Text type="secondary">无公摊条目</Typography.Text>
-            )}
-          </MobilePanelCard>
+            </MobilePanelCard>
+          ) : null}
 
-          <MobilePanelCard>
-            <MobileCardTitle>备注</MobileCardTitle>
-            {expense.note ? (
-              <Typography.Paragraph style={{ marginBottom: 0, whiteSpace: 'pre-wrap' }}>{expense.note}</Typography.Paragraph>
-            ) : (
-              <Typography.Text type="secondary">无备注</Typography.Text>
-            )}
-          </MobilePanelCard>
-
-          <MobilePanelCard>
-            <MobileCardTitle>已绑定票据</MobileCardTitle>
-            {attachments.length > 0 ? (
+          {attachments.length > 0 ? (
+            <MobilePanelCard>
+              <MobileCardTitle>已绑定票据</MobileCardTitle>
               <div className="mobile-stack compact">
                 {attachments.map((attachment) => {
                   const latestJob = latestReceiptJobMap.get(attachment.id) ?? null;
                   const parsedResult = normalizeParsedResult(latestJob);
                   const canViewParsedResult = latestJob?.status === 'done' && parsedResult !== null;
                   const fileUrl = buildAttachmentFileUrl(String(ledgerId), attachment.id);
+
                   return (
                     <div key={attachment.id} className="mobile-file-row mobile-file-row-with-actions">
                       <button
@@ -233,7 +235,6 @@ export function MobileExpenseDetailPage() {
                       >
                         <div className="mobile-file-meta">
                           <div className="mobile-file-name">{attachment.file_name}</div>
-                          <div className="mobile-file-caption">{attachment.mime_type}</div>
                         </div>
                       </button>
                       {canViewParsedResult ? (
@@ -248,10 +249,8 @@ export function MobileExpenseDetailPage() {
                   );
                 })}
               </div>
-            ) : (
-              <Typography.Text type="secondary">未绑定票据</Typography.Text>
-            )}
-          </MobilePanelCard>
+            </MobilePanelCard>
+          ) : null}
         </div>
       )}
     </MobilePage>

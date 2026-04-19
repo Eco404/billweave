@@ -5,7 +5,8 @@ import { useMemo } from 'react';
 import { useParams } from 'react-router-dom';
 
 import { api } from '../../api/client';
-import type { Attachment, ParsedReceiptItem, ReceiptJob } from '../../api/types';
+import type { Attachment, Expense, LedgerMember, ParsedReceiptItem, ReceiptJob } from '../../api/types';
+import { buildReceiptItemAssignmentMap } from '../../app/receiptAssignments';
 import { formatCents } from '../../app/format';
 import { MobileCardTitle, MobilePanelCard } from '../components/MobileCard';
 import { MobilePage } from '../components/MobilePage';
@@ -28,7 +29,13 @@ function findReceiptJob(receiptJobs: ReceiptJob[], attachmentId: number, receipt
     .sort((left, right) => right.id - left.id)[0] ?? null;
 }
 
-function ParsedReceiptItemCard({ item }: { item: ParsedReceiptItem }) {
+function ParsedReceiptItemCard({
+  item,
+  assignmentLabels,
+}: {
+  item: ParsedReceiptItem;
+  assignmentLabels: string[];
+}) {
   const rawTextPreview = buildRawTextPreview(item);
 
   return (
@@ -38,7 +45,14 @@ function ParsedReceiptItemCard({ item }: { item: ParsedReceiptItem }) {
         <div className="mobile-parse-item-amount">{formatCents(item.amount_cents)}</div>
       </div>
       <div className="receipt-parse-assistant__item-actions">
-        <Tag>{item.kind}</Tag>
+        <Space size={6} wrap>
+          <Tag>{item.kind}</Tag>
+          {assignmentLabels.map((label) => (
+            <Tag key={`${item.item_id}-${label}`} color="green">
+              {label}
+            </Tag>
+          ))}
+        </Space>
         <Button
           type="text"
           className="receipt-parse-assistant__item-search"
@@ -70,15 +84,42 @@ export function MobileParsedReceiptViewPage() {
     enabled: Boolean(ledgerId),
   });
 
+  const expensesQuery = useQuery({
+    queryKey: ['expenses', ledgerId],
+    queryFn: () => api.get<Expense[]>(`/ledgers/${ledgerId}/expenses`),
+    enabled: Boolean(ledgerId),
+  });
+
+  const membersQuery = useQuery({
+    queryKey: ['members', ledgerId],
+    queryFn: () => api.get<LedgerMember[]>(`/ledgers/${ledgerId}/members`),
+    enabled: Boolean(ledgerId),
+  });
+
   const attachment = useMemo(
     () => (attachmentsQuery.data ?? []).find((item) => item.id === attachmentIdNumber) ?? null,
     [attachmentIdNumber, attachmentsQuery.data],
   );
+  const expense = useMemo(
+    () => (expensesQuery.data ?? []).find((item) => item.attachment_id === attachmentIdNumber) ?? null,
+    [attachmentIdNumber, expensesQuery.data],
+  );
   const receiptJob = useMemo(
-    () => findReceiptJob(receiptJobsQuery.data ?? [], attachmentIdNumber),
-    [attachmentIdNumber, receiptJobsQuery.data],
+    () => findReceiptJob(receiptJobsQuery.data ?? [], attachmentIdNumber, expense?.receipt_parse_job_id),
+    [attachmentIdNumber, expense?.receipt_parse_job_id, receiptJobsQuery.data],
   );
   const parsedResult = useMemo(() => normalizeParsedResult(receiptJob), [receiptJob]);
+  const memberNameMap = useMemo(
+    () => new Map((membersQuery.data ?? []).map((member) => [member.id, member.name])),
+    [membersQuery.data],
+  );
+  const assignmentMap = useMemo(
+    () => buildReceiptItemAssignmentMap(expense?.allocation_input, memberNameMap),
+    [expense?.allocation_input, memberNameMap],
+  );
+
+  const isLoading =
+    attachmentsQuery.isLoading || receiptJobsQuery.isLoading || expensesQuery.isLoading || membersQuery.isLoading;
 
   return (
     <MobilePage
@@ -86,7 +127,7 @@ export function MobileParsedReceiptViewPage() {
       leftMode="back"
       backFallback={ledgerId ? `/mobile/ledgers/${ledgerId}` : '/mobile/ledgers'}
     >
-      {attachmentsQuery.isLoading || receiptJobsQuery.isLoading ? (
+      {isLoading ? (
         <MobilePanelCard>
           <Typography.Text type="secondary">正在加载票据解析...</Typography.Text>
         </MobilePanelCard>
@@ -121,7 +162,11 @@ export function MobileParsedReceiptViewPage() {
             {parsedResult?.items?.length ? (
               <div className="receipt-parse-assistant__list">
                 {parsedResult.items.map((item) => (
-                  <ParsedReceiptItemCard key={item.item_id} item={item} />
+                  <ParsedReceiptItemCard
+                    key={item.item_id}
+                    item={item}
+                    assignmentLabels={assignmentMap.get(item.item_id) ?? []}
+                  />
                 ))}
               </div>
             ) : (

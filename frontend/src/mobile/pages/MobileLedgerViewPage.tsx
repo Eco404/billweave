@@ -50,6 +50,7 @@ interface LedgerViewPageState {
   searchOpen: boolean;
   keyword: string;
   payerMemberId: number | null;
+  consumerMemberId: number | null;
   lockedFilter: 'all' | 'locked' | 'unlocked';
   dateFromIso: string | null;
   dateToIso: string | null;
@@ -61,6 +62,7 @@ const DEFAULT_PAGE_STATE: LedgerViewPageState = {
   searchOpen: false,
   keyword: '',
   payerMemberId: null,
+  consumerMemberId: null,
   lockedFilter: 'all',
   dateFromIso: null,
   dateToIso: null,
@@ -89,6 +91,9 @@ export function MobileLedgerViewPage() {
   const [searchOpen, setSearchOpen] = useState(storedPageState.searchOpen);
   const [keyword, setKeyword] = useState(storedPageState.keyword);
   const [payerMemberId, setPayerMemberId] = useState<number | undefined>(storedPageState.payerMemberId ?? undefined);
+  const [consumerMemberId, setConsumerMemberId] = useState<number | undefined>(
+    storedPageState.consumerMemberId ?? undefined,
+  );
   const [lockedFilter, setLockedFilter] = useState<'all' | 'locked' | 'unlocked'>(storedPageState.lockedFilter);
   const [dateRange, setDateRange] = useState<[Dayjs | null, Dayjs | null] | null>(() =>
     buildStoredDateRange(storedPageState.dateFromIso, storedPageState.dateToIso),
@@ -134,7 +139,16 @@ export function MobileLedgerViewPage() {
   });
 
   const expensesQuery = useInfiniteQuery({
-    queryKey: ['expenses-page', ledgerId, deferredKeyword, payerMemberId ?? null, lockedFilter, dateFromIso, dateToIso],
+    queryKey: [
+      'expenses-page',
+      ledgerId,
+      deferredKeyword,
+      payerMemberId ?? null,
+      consumerMemberId ?? null,
+      lockedFilter,
+      dateFromIso,
+      dateToIso,
+    ],
     queryFn: ({ pageParam }) => {
       const params = new URLSearchParams();
       params.set('offset', String(Number(pageParam)));
@@ -144,6 +158,9 @@ export function MobileLedgerViewPage() {
       }
       if (payerMemberId) {
         params.set('payer_member_id', String(payerMemberId));
+      }
+      if (consumerMemberId) {
+        params.set('consumer_member_id', String(consumerMemberId));
       }
       if (lockedFilter !== 'all') {
         params.set('lock_state', lockedFilter);
@@ -180,6 +197,15 @@ export function MobileLedgerViewPage() {
     }
     return map;
   }, [receiptJobsQuery.data]);
+
+  const clearSearchState = () => {
+    setSearchOpen(false);
+    setKeyword('');
+    setPayerMemberId(undefined);
+    setConsumerMemberId(undefined);
+    setLockedFilter('all');
+    setDateRange(null);
+  };
 
   const deleteDraftMutation = useMutation({
     mutationFn: async ({ draftId, attachmentId, deleteMode }: Pick<DraftCardItem, 'draftId' | 'attachmentId' | 'deleteMode'>) => {
@@ -289,11 +315,23 @@ export function MobileLedgerViewPage() {
       searchOpen,
       keyword,
       payerMemberId: payerMemberId ?? null,
+      consumerMemberId: consumerMemberId ?? null,
       lockedFilter,
       dateFromIso,
       dateToIso,
     });
-  }, [dateFromIso, dateToIso, draftsExpanded, expandedMonths, keyword, lockedFilter, payerMemberId, searchOpen, setStoredPageState]);
+  }, [
+    consumerMemberId,
+    dateFromIso,
+    dateToIso,
+    draftsExpanded,
+    expandedMonths,
+    keyword,
+    lockedFilter,
+    payerMemberId,
+    searchOpen,
+    setStoredPageState,
+  ]);
 
   useEffect(() => {
     setExpandedMonths((current) => {
@@ -373,7 +411,13 @@ export function MobileLedgerViewPage() {
             className="mobile-icon-button"
             shape="circle"
             icon={<SearchOutlined />}
-            onClick={() => setSearchOpen((value) => !value)}
+            onClick={() => {
+              if (searchOpen) {
+                clearSearchState();
+                return;
+              }
+              setSearchOpen(true);
+            }}
           />
           <Button
             className="mobile-icon-button"
@@ -399,6 +443,14 @@ export function MobileLedgerViewPage() {
             placeholder="按付款成员筛选"
             value={payerMemberId}
             onChange={(value) => setPayerMemberId(value)}
+            options={members.map((member) => ({ value: member.id, label: member.name }))}
+          />
+          <Select
+            allowClear
+            size="large"
+            placeholder="按消费成员筛选"
+            value={consumerMemberId}
+            onChange={(value) => setConsumerMemberId(value)}
             options={members.map((member) => ({ value: member.id, label: member.name }))}
           />
           <Select

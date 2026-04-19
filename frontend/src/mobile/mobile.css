@@ -615,6 +615,10 @@ body::before {
   gap: 12px;
 }
 
+.mobile-kv-row-clickable {
+  cursor: pointer;
+}
+
 .mobile-kv-title {
   font-size: 15px;
   font-weight: 600;
@@ -688,6 +692,16 @@ body::before {
 
 .mobile-preview-card-actions .ant-btn {
   padding-inline: 0;
+}
+
+.mobile-preview-results {
+  transition: opacity 0.18s ease, filter 0.18s ease;
+}
+
+.mobile-preview-results--updating {
+  opacity: 0.45;
+  filter: grayscale(1);
+  pointer-events: none;
 }
 
 .mobile-subcard-header {

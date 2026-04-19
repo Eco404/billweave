@@ -14,6 +14,7 @@ import { MobileLedgersPage } from '../pages/MobileLedgersPage';
 import { MobileLedgerViewPage } from '../pages/MobileLedgerViewPage';
 import { MobileMemberFormPage } from '../pages/MobileMemberFormPage';
 import { MobileParsedReceiptViewPage } from '../pages/MobileParsedReceiptViewPage';
+import { MobileRelatedExpensesPage } from '../pages/MobileRelatedExpensesPage';
 import { MobileReceiptParsePage } from '../pages/MobileReceiptParsePage';
 import { MobileSettlementBatchDetailPage } from '../pages/MobileSettlementBatchDetailPage';
 import { MobileSettlementPreviewPage } from '../pages/MobileSettlementPreviewPage';
@@ -40,6 +41,7 @@ export function MobileShellRoutes({ location, user }: MobileShellRoutesProps) {
       <Route path="ledgers/:ledgerId/members/new" element={<MobileMemberFormPage />} />
       <Route path="ledgers/:ledgerId/members/:memberId/edit" element={<MobileMemberFormPage />} />
       <Route path="ledgers/:ledgerId/settlements/preview" element={<MobileSettlementPreviewPage />} />
+      <Route path="ledgers/:ledgerId/related-expenses" element={<MobileRelatedExpensesPage />} />
       <Route path="ledgers/:ledgerId/settlement-batches/:batchId" element={<MobileSettlementBatchDetailPage />} />
       <Route path="ledgers/:ledgerId/expenses/new" element={<MobileExpenseFormPage />} />
       <Route path="ledgers/:ledgerId/expenses/:expenseId" element={<MobileExpenseDetailPage />} />

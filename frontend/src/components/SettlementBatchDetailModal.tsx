@@ -2,11 +2,13 @@ import { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Alert, Button, Modal, Table, Typography } from 'antd';
 
+import { filterExpensesByRelatedMember } from '../app/expenseRelations';
 import { api } from '../api/client';
 import { formatCents, formatDateTime, parseApiDateTime } from '../app/format';
 import type { Expense, LedgerMember, SettlementBatch, SettlementPreview } from '../api/types';
 import { BalanceTag } from './BalanceTag';
 import { ExpenseDetailModal } from './ExpenseDetailModal';
+import { RelatedExpensesModal } from './RelatedExpensesModal';
 
 interface SettlementBatchDetailModalProps {
   open: boolean;
@@ -47,6 +49,7 @@ export function SettlementBatchDetailModal({
   onClose,
 }: SettlementBatchDetailModalProps) {
   const [detailExpense, setDetailExpense] = useState<Expense | null>(null);
+  const [relatedMember, setRelatedMember] = useState<{ id: number; name: string } | null>(null);
 
   const detailQuery = useQuery({
     queryKey: ['settlement-batch-detail', ledgerId, batch?.id],
@@ -57,6 +60,7 @@ export function SettlementBatchDetailModal({
   useEffect(() => {
     if (!open) {
       setDetailExpense(null);
+      setRelatedMember(null);
     }
   }, [open]);
 
@@ -72,6 +76,12 @@ export function SettlementBatchDetailModal({
         : [],
     [batch, expenses],
   );
+  const relatedExpenses = useMemo(() => {
+    if (!relatedMember) {
+      return [];
+    }
+    return filterExpensesByRelatedMember(batchExpenses, relatedMember.id);
+  }, [batchExpenses, relatedMember]);
 
   return (
     <>
@@ -139,6 +149,10 @@ export function SettlementBatchDetailModal({
                 pagination={false}
                 size="small"
                 dataSource={detailQuery.data.balances}
+                onRow={(record) => ({
+                  onClick: () => setRelatedMember({ id: record.member_id, name: record.member_name }),
+                  style: { cursor: 'pointer' },
+                })}
                 columns={[
                   { title: '成员', dataIndex: 'member_name' },
                   { title: '已付款', render: (_, record) => formatCents(record.paid_total_cents) },
@@ -180,6 +194,15 @@ export function SettlementBatchDetailModal({
         expense={detailExpense}
         members={members}
         onClose={() => setDetailExpense(null)}
+      />
+
+      <RelatedExpensesModal
+        open={Boolean(relatedMember)}
+        ledgerId={ledgerId}
+        memberName={relatedMember?.name ?? ''}
+        expenses={relatedExpenses}
+        members={members}
+        onClose={() => setRelatedMember(null)}
       />
     </>
   );

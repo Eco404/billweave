@@ -3,6 +3,7 @@ from pathlib import Path
 
 from sqlalchemy import create_engine, event
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
+from sqlalchemy.pool import NullPool
 
 from backend.app.core.config import get_settings
 
@@ -20,11 +21,15 @@ if database_url.startswith("sqlite:///"):
         db_file = Path.cwd() / db_file
     db_file.parent.mkdir(parents=True, exist_ok=True)
 
-engine = create_engine(
-    database_url,
-    connect_args={"check_same_thread": False} if database_url.startswith("sqlite") else {},
-    future=True,
-)
+engine_kwargs = {
+    "future": True,
+}
+
+if database_url.startswith("sqlite"):
+    engine_kwargs["connect_args"] = {"check_same_thread": False}
+    engine_kwargs["poolclass"] = NullPool
+
+engine = create_engine(database_url, **engine_kwargs)
 
 
 @event.listens_for(engine, "connect")

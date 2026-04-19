@@ -105,6 +105,15 @@ export function MobileLedgersPage({ user }: MobileLedgersPageProps) {
     navigate(`/mobile/ledgers/${preferredLedger.id}/expenses/new`);
   };
 
+  const handleSearchToggle = () => {
+    if (searchOpen) {
+      setSearchOpen(false);
+      setKeyword('');
+      return;
+    }
+    setSearchOpen(true);
+  };
+
   const handleQuickButtonPressStart = () => {
     longPressTriggeredRef.current = false;
     if (pressTimerRef.current) {
@@ -189,7 +198,7 @@ export function MobileLedgersPage({ user }: MobileLedgersPageProps) {
             className="mobile-icon-button"
             shape="circle"
             icon={<SearchOutlined />}
-            onClick={() => setSearchOpen((value) => !value)}
+            onClick={handleSearchToggle}
           />
           <Button
             className="mobile-icon-button"

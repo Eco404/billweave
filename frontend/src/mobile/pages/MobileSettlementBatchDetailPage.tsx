@@ -1,20 +1,17 @@
-import { useEffect, useMemo, useState } from 'react';
+import { DeleteOutlined } from '@ant-design/icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Alert, Button, Empty, Typography, message } from 'antd';
+import { useEffect, useMemo, useState } from 'react';
 import { useParams } from 'react-router-dom';
 
 import { api } from '../../api/client';
 import type { Expense, Ledger, LedgerMember, SettlementBatch, SettlementPreview } from '../../api/types';
 import { formatDateTime } from '../../app/format';
-import { MobilePage } from '../components/MobilePage';
-import {
-  MobileBalancesCard,
-  MobileDetailLink,
-  MobileExpensePreviewCard,
-  MobileTransfersCard,
-} from '../components/MobileFinanceCards';
+import { MobileBalancesCard, MobileDetailLink, MobileExpensePreviewCard, MobileTransfersCard } from '../components/MobileFinanceCards';
 import { MobilePanelCard, MobileSectionCard } from '../components/MobileCard';
-import { useMobileNavigate, useMobileRouteState } from '../navigation';
+import { MobilePage } from '../components/MobilePage';
+import { SwipeRow } from '../components/SwipeRow';
+import { useMobileBack, useMobileNavigate, useMobileRouteState } from '../navigation';
 import { buildMemberNameMap, canManageLedger, getBatchExpenseRangeText, sortExpensesNewestFirst } from '../presentation';
 
 interface SettlementBatchDetailState {
@@ -30,6 +27,7 @@ const DEFAULT_DETAIL_STATE: SettlementBatchDetailState = {
 export function MobileSettlementBatchDetailPage() {
   const { ledgerId, batchId } = useParams();
   const navigate = useMobileNavigate();
+  const goBack = useMobileBack(ledgerId ? `/mobile/ledgers/${ledgerId}/manage` : '/mobile/ledgers');
   const queryClient = useQueryClient();
   const [storedState, setStoredState] = useMobileRouteState<SettlementBatchDetailState>(
     'settlement-batch-detail',
@@ -76,23 +74,18 @@ export function MobileSettlementBatchDetailPage() {
       await queryClient.invalidateQueries({ queryKey: ['expenses-page', ledgerId] });
       await queryClient.invalidateQueries({ queryKey: ['balances', ledgerId] });
       await queryClient.invalidateQueries({ queryKey: ['settlement-batches', ledgerId] });
-      navigate(`/mobile/ledgers/${ledgerId}/manage`, { replace: true });
+      goBack();
     },
     onError: (error) => {
       message.error(error instanceof Error ? error.message : '撤销结算失败');
     },
   });
 
-  useEffect(() => {
-    setStoredState({
-      cancelArmed,
-      includedExpensesExpanded,
-    });
-  }, [cancelArmed, includedExpensesExpanded, setStoredState]);
-
   const batch = (batchesQuery.data ?? []).find((item) => String(item.id) === batchId) ?? null;
-  const expenses = expensesQuery.data ?? [];
-  const expenseMap = useMemo(() => new Map(expenses.map((expense) => [expense.id, expense])), [expenses]);
+  const expenseMap = useMemo(
+    () => new Map((expensesQuery.data ?? []).map((expense) => [expense.id, expense])),
+    [expensesQuery.data],
+  );
   const batchExpenses = useMemo(
     () =>
       batch
@@ -107,6 +100,13 @@ export function MobileSettlementBatchDetailPage() {
   const memberNameMap = useMemo(() => buildMemberNameMap(membersQuery.data ?? []), [membersQuery.data]);
   const canCancel = ledgerQuery.data ? canManageLedger(ledgerQuery.data.current_user_role) : false;
 
+  useEffect(() => {
+    setStoredState({
+      cancelArmed,
+      includedExpensesExpanded,
+    });
+  }, [cancelArmed, includedExpensesExpanded, setStoredState]);
+
   return (
     <MobilePage
       title="结算明细"
@@ -114,22 +114,20 @@ export function MobileSettlementBatchDetailPage() {
       backFallback={ledgerId ? `/mobile/ledgers/${ledgerId}/manage` : '/mobile/ledgers'}
       stickyFooter={
         canCancel && batch ? (
-          <div className="mobile-footer-actions">
-            {cancelArmed ? (
-              <>
-                <Button block onClick={() => setCancelArmed(false)}>
-                  取消
-                </Button>
-                <Button type="primary" danger block loading={cancelMutation.isPending} onClick={() => cancelMutation.mutate()}>
-                  再次确认撤销
-                </Button>
-              </>
-            ) : (
-              <Button type="primary" danger block onClick={() => setCancelArmed(true)}>
-                撤销结算
+          cancelArmed ? (
+            <div className="mobile-footer-actions">
+              <Button block onClick={() => setCancelArmed(false)}>
+                取消
               </Button>
-            )}
-          </div>
+              <Button type="primary" danger block loading={cancelMutation.isPending} onClick={() => cancelMutation.mutate()}>
+                再次确认撤销
+              </Button>
+            </div>
+          ) : (
+            <Button type="primary" danger block onClick={() => setCancelArmed(true)}>
+              撤销结算
+            </Button>
+          )
         ) : null
       }
     >
@@ -191,7 +189,19 @@ export function MobileSettlementBatchDetailPage() {
             <Alert type="error" message={detailQuery.error instanceof Error ? detailQuery.error.message : '加载失败'} />
           ) : detailQuery.data ? (
             <>
-              <MobileBalancesCard balances={detailQuery.data.balances} />
+              <MobileBalancesCard
+                balances={detailQuery.data.balances}
+                onRowClick={(balance) =>
+                  navigate(`/mobile/ledgers/${ledgerId}/related-expenses`, {
+                    state: {
+                      expenseIds: batch.expense_ids,
+                      memberId: balance.member_id,
+                      memberName: balance.member_name,
+                      backFallback: `/mobile/ledgers/${ledgerId}/settlement-batches/${batchId}`,
+                    },
+                  })
+                }
+              />
               <MobileTransfersCard
                 transfers={detailQuery.data.transfers}
                 memberNameMap={memberNameMap}
