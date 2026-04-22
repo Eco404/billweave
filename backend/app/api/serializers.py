@@ -1,4 +1,5 @@
 from backend.app.models.attachment import Attachment, ReceiptParseJob
+from backend.app.core.messages import build_message, get_message_code
 from backend.app.models.enums import AccessRole
 from backend.app.models.expense import Expense
 from backend.app.models.ledger import Ledger, LedgerMember, LedgerUserPreference
@@ -93,7 +94,19 @@ def serialize_attachment(attachment: Attachment) -> AttachmentRead:
 
 
 def serialize_receipt_job(job: ReceiptParseJob) -> ReceiptJobRead:
-    return ReceiptJobRead.model_validate(job)
+    error_code = get_message_code(job.error_message)
+    return ReceiptJobRead(
+        id=job.id,
+        ledger_id=job.ledger_id,
+        attachment_id=job.attachment_id,
+        status=job.status,
+        raw_text=job.raw_text,
+        parsed_result_json=job.parsed_result_json,
+        error=build_message(error_code) if error_code else None,
+        created_at=job.created_at,
+        updated_at=job.updated_at,
+        finished_at=job.finished_at,
+    )
 
 
 def serialize_attachment_upload(attachment: Attachment, job: ReceiptParseJob | None) -> AttachmentUploadResponse:

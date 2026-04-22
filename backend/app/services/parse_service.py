@@ -13,8 +13,14 @@ PRICE_LINE_PATTERN = re.compile(r"^(?P<name>.+?)\s{2,}(?P<amount>-?\d+[.,]\d{2})
 INLINE_PRICE_FALLBACK_PATTERN = re.compile(r"^(?P<name>.+?)\s+(?P<amount>-?\d+[.,]\d{2})(?:\s+[A-Z](?:\s*\*)?)?\s*$")
 LAST_AMOUNT_PATTERN = re.compile(r"(-?\d+[.,]\d{2})(?!.*-?\d+[.,]\d{2})")
 MULTIPLIER_PATTERN = re.compile(r"(?P<unit>\d+[.,]\d{2})\s*x\s*(?P<count>\d+)", re.IGNORECASE)
-NO_ITEMS_WARNING = "未识别到可分配的票据项目，请人工核对原始票据。"
-TOTAL_MISMATCH_WARNING = "票据总候选额与已解析项目合计不一致，请核对识别结果。"
+NO_ITEMS_WARNING = "warning.receipt.no_items"
+TOTAL_MISMATCH_WARNING = "warning.receipt.total_mismatch"
+
+
+class ParseServiceError(RuntimeError):
+    def __init__(self, code: str):
+        super().__init__(code)
+        self.code = code
 
 
 def _extract_pdf_text(path: Path) -> str:
@@ -27,7 +33,7 @@ def _extract_pdf_text(path: Path) -> str:
 def _extract_image_text(path: Path) -> str:
     tesseract = shutil.which("tesseract")
     if not tesseract:
-        raise RuntimeError("当前服务端未启用图片 OCR。")
+        raise ParseServiceError("error.receipt.ocr_unavailable")
     result = subprocess.run(
         [tesseract, str(path), "stdout", "-l", "deu+eng"],
         capture_output=True,
@@ -35,8 +41,7 @@ def _extract_image_text(path: Path) -> str:
         check=False,
     )
     if result.returncode != 0:
-        detail = result.stderr.strip() or "tesseract failed"
-        raise RuntimeError(f"图片 OCR 失败：{detail}")
+        raise ParseServiceError("error.receipt.ocr_failed")
     return result.stdout.strip()
 
 
@@ -358,7 +363,6 @@ def _extract_receipt_items(lines: list[str], rules: dict[str, Any], merchant_nam
 
 
 def parse_receipt_file(path: Path, mime_type: str) -> tuple[str, dict[str, Any]]:
-    raw_text = ""
     warnings: list[str] = []
 
     suffix = path.suffix.lower()

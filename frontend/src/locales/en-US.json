@@ -1,0 +1,713 @@
+{
+  "ui": {
+    "app": {
+      "not_found": "Page not found"
+    },
+    "common": {
+      "save": "Save",
+      "close": "Close",
+      "delete": "Delete",
+      "cancel": "Cancel",
+      "view": "View",
+      "retry": "Retry",
+      "search": "Search",
+      "select_all": "Select all",
+      "clear_selection": "Clear selection",
+      "complete": "Done",
+      "none": "-",
+      "status_active": "Active",
+      "status_inactive": "Inactive",
+      "member_count": "{count} members",
+      "actions": "Actions",
+      "amount": "Amount",
+      "balance": "Balance",
+      "collapse": "Collapse",
+      "confirm": "Confirm",
+      "create": "Create",
+      "currency": "Currency",
+      "date": "Date",
+      "datetime": "Date & time",
+      "details": "Details",
+      "edit": "Edit",
+      "expand": "Expand",
+      "loading_failed": "Failed to load data",
+      "manage": "Manage",
+      "member": "Member",
+      "member_fallback": "Member {id}",
+      "mode": "Mode",
+      "note": "Note",
+      "owed": "Owed",
+      "paid": "Paid",
+      "payer": "Payer",
+      "remove": "Remove",
+      "role": "Role",
+      "save_changes": "Save changes",
+      "settings": "Settings",
+      "status": "Status",
+      "view_receipt": "View receipt"
+    },
+    "locale": {
+      "label": "Interface language",
+      "updated": "Language updated",
+      "zh_cn": "Simplified Chinese",
+      "en_us": "English"
+    },
+    "shell": {
+      "ledgers": "Ledgers",
+      "ledger": "Expenses",
+      "settings": "Account settings",
+      "ledger_settings": "Ledger settings",
+      "users": "Users",
+      "groups": "Permission groups",
+      "logout": "Log out"
+    },
+    "auth": {
+      "login_title": "Sign in to BillWeave",
+      "username": "Username",
+      "password": "Password",
+      "remember_me": "Keep me signed in",
+      "submit": "Sign in",
+      "success": "Signed in successfully"
+    },
+    "setup": {
+      "title": "Initialize BillWeave",
+      "description": "Create the initial super administrator account before first use.",
+      "submit": "Create administrator",
+      "success": "Super administrator created"
+    },
+    "validation": {
+      "username_required": "Please enter a username",
+      "password_required": "Please enter a password",
+      "current_password_required": "Please enter your current password",
+      "new_password_required": "Please enter a new password",
+      "confirm_password_required": "Please confirm the new password",
+      "password_too_short": "Password must be at least {min} characters",
+      "password_mismatch": "The new passwords do not match",
+      "email_invalid": "Invalid email format"
+    },
+    "settings": {
+      "title": "Account settings",
+      "current_account": "Current account",
+      "current_role": "Current role",
+      "basic_info": "Basic info",
+      "language": "Language",
+      "email": "Email",
+      "email_optional": "Optional",
+      "save_profile": "Save account info",
+      "profile_updated": "Account info updated",
+      "profile_update_failed": "Failed to update account info",
+      "change_password": "Change password",
+      "current_password": "Current password",
+      "new_password": "New password",
+      "confirm_new_password": "Confirm new password",
+      "save_password": "Update password",
+      "password_updated": "Password updated",
+      "password_update_failed": "Failed to update password",
+      "sessions": "Device sessions",
+      "logout_other_sessions": "Log out other devices",
+      "logout_other_sessions_failed": "Failed to log out other devices"
+    },
+    "groups": {
+      "title": "Permission groups",
+      "description": "The platform permission groups are fixed as superadmin, admin, and user. Expand a group to inspect members and reuse the user edit workflow.",
+      "list_title": "Permission groups",
+      "forbidden": "Only superadmins can access permission groups",
+      "username": "Username",
+      "email": "Email",
+      "status": "Status",
+      "actions": "Actions",
+      "edit_user": "Edit user",
+      "no_members": "No members yet"
+    },
+    "receipt": {
+      "manage_title": "Receipt management",
+      "add": "Add receipt",
+      "none_for_expense": "No receipt is attached to this expense yet.",
+      "upload_success": "Receipt added",
+      "upload_failed": "Failed to upload receipt",
+      "delete_success": "Receipt deleted",
+      "delete_failed": "Failed to delete receipt",
+      "delete_confirm": "Delete this receipt?",
+      "uploaded_at": "Uploaded at: {value}",
+      "parse_title": "Receipt parsing",
+      "upload_first": "Upload a receipt before parsing.",
+      "parse_success": "Receipt parsing completed",
+      "parse_failed": "Receipt parsing failed",
+      "parsing": "Parsing receipt, please wait...",
+      "selected_items": "Selected items",
+      "selected_total": "Total {amount}",
+      "selection_hint": "Select items first, then assign them to direct or common shares.",
+      "assign_direct": "Assign to direct share",
+      "assign_common": "Assign to common share",
+      "select_member": "Select member",
+      "select_common_members": "Select common-share members",
+      "create_direct": "Create direct share",
+      "create_common": "Create common share",
+      "item_name_placeholder": "Item name",
+      "total_candidate": "Total candidate {amount}",
+      "available_items": "Unassigned items ({count})",
+      "assigned_items": "Assigned items ({count})",
+      "assigned_hint": "Remove the related share to make these items available again.",
+      "no_available_items": "No items remain to assign",
+      "confidence": "Confidence {value}%",
+      "search_google": "Search",
+      "rerun": "Parse again",
+      "need_member_for_direct": "Select a member for the direct share first",
+      "need_items": "Select at least one item first",
+      "need_common_members": "Select members for the common share first",
+      "zero_total_not_allowed": "The selected items cannot sum to 0",
+      "direct_added": "Direct share added",
+      "common_added": "Common share added"
+    },
+    "drafts": {
+      "cleanup_disabled": "Disabled",
+      "cleanup_soon": "Cleaning soon",
+      "remaining_days_hours": "{days}d {hours}h",
+      "remaining_days": "{days}d",
+      "remaining_hours_minutes": "{hours}h {minutes}m",
+      "remaining_hours": "{hours}h",
+      "remaining_minutes": "{minutes}m"
+    },
+    "ledgers": {
+      "title": "Ledgers",
+      "description": "Create ledgers, manage visibility, and start entering expenses.",
+      "list_title": "Visible ledgers",
+      "archived_title": "Archived ledgers",
+      "show_archived": "Show archived",
+      "archived_collapsed": "Turn on archived view to inspect archived ledgers.",
+      "create": "Create ledger",
+      "create_title": "Create ledger",
+      "create_success": "Ledger created",
+      "update_success": "Ledger updated",
+      "settings_title": "Ledger settings",
+      "name": "Ledger name",
+      "name_required": "Please enter a ledger name",
+      "currency_required": "Please enter a currency",
+      "currency_placeholder": "e.g. CNY / USD / EUR",
+      "settlement_mode": "Settlement mode",
+      "settlement_mode_required": "Please select a settlement mode",
+      "settlement_mode_manual": "Manual",
+      "settlement_mode_scheduled": "Scheduled",
+      "settlement_mode_scheduled_weekly": "Weekly scheduled",
+      "settlement_mode_scheduled_monthly": "Monthly scheduled",
+      "settlement_cycle": "Settlement cycle",
+      "settlement_cycle_required": "Please select a settlement cycle",
+      "settlement_cycle_manual": "Manual",
+      "settlement_cycle_weekly": "Weekly",
+      "settlement_cycle_monthly": "Monthly",
+      "weekly_settlement_day": "Day of week",
+      "monthly_settlement_day": "Day of month",
+      "settlement_day_required": "Please enter a settlement day",
+      "auto_cleanup": "Draft auto cleanup",
+      "draft_expiry_hours": "Draft expiry (hours)",
+      "draft_expiry_required": "Please enter the draft expiry duration",
+      "add_visible_user": "Add user",
+      "visible_user_required": "Please select a user",
+      "access_role_required": "Please select a role",
+      "creator_fixed_manager": "Owner is fixed as manager",
+      "manager_locked_note": "Your current role cannot edit this user",
+      "entry": "New expense",
+      "archive": "Archive",
+      "unarchive": "Unarchive",
+      "pin": "Pin",
+      "unpin": "Unpin",
+      "pinned_tag": "Pinned",
+      "empty_visible": "No ledgers available",
+      "empty_archived": "No archived ledgers",
+      "my_access": "My access",
+      "not_found": "Ledger not found",
+      "delete_title": "Delete ledger",
+      "delete_title_with_name": "Delete ledger: {name}",
+      "delete_warning": "This permanently removes the ledger and related records.",
+      "delete_input_label": "Enter the ledger name to confirm",
+      "delete_name_mismatch": "The entered ledger name does not match",
+      "delete_confirm_action": "Delete ledger",
+      "delete_confirm_title": "Delete this ledger?",
+      "delete_confirm_description": "This action cannot be undone.",
+      "delete_continue": "Continue",
+      "delete_success": "Ledger deleted",
+      "delete_failed": "Failed to delete ledger",
+      "access_role": {
+        "viewer": "Viewer",
+        "editor": "Editor",
+        "manager": "Manager"
+      }
+    },
+    "ledger_manage": {
+      "description": "Review members, balances, and settlement history for this ledger.",
+      "balances_title": "Current balances",
+      "settlements_title": "Settlement history",
+      "settlement_time": "Settled at",
+      "time_range": "Expense range",
+      "expense_count": "Expense count",
+      "cancel_confirm_title": "Cancel this settlement?",
+      "cancel_confirm_description": "This will unlock the included expenses.",
+      "cancel_success": "Settlement cancelled",
+      "cancel_failed": "Failed to cancel settlement"
+    },
+    "ledger_view": {
+      "description": "Search expenses, continue drafts, and manage bound receipts.",
+      "filters_title": "Filters",
+      "search_placeholder": "Search payer, shares, or note",
+      "payer_member": "Filter by payer",
+      "consumer_member": "Filter by consumer",
+      "locked_filter": {
+        "all": "All statuses",
+        "unlocked": "Unsettled",
+        "locked": "Settled"
+      },
+      "clear_filters": "Clear filters",
+      "total_count": "{count} expenses",
+      "drafts_title": "Expense drafts ({count})",
+      "draft_column": "Draft",
+      "updated_at": "Updated at",
+      "remaining_time": "Time left",
+      "continue_edit": "Continue",
+      "delete_confirm_title": "Delete this expense?",
+      "delete_confirm_description": "This action cannot be undone.",
+      "delete_failed": "Failed to delete expense",
+      "draft_deleted": "Draft deleted",
+      "draft_delete_failed": "Failed to delete draft",
+      "draft_title_fallback": "Untitled draft",
+      "draft_status": {
+        "parsed": "Parsed",
+        "failed": "Parse failed",
+        "processing": "Parsing",
+        "not_parsed": "Not parsed",
+        "saved": "Saved draft"
+      },
+      "expense_list_title": "Expense list",
+      "receipt_action": "Receipts",
+      "settled_tag": "Settled",
+      "settlement_action": "Settlement preview"
+    },
+    "expense_detail": {
+      "title": "Expense details",
+      "total_amount": "Total amount",
+      "payer_mode_label": "Payer mode",
+      "payment_info": "Payment info",
+      "attachments": "Receipts",
+      "attachments_loading": "Loading receipts...",
+      "attachments_load_failed": "Failed to load receipts",
+      "direct_shares": "Direct shares",
+      "no_direct_shares": "No direct shares",
+      "common_shares": "Common shares",
+      "no_common_shares": "No common shares",
+      "common_share_index": "Common share {index}",
+      "no_common_participants": "No participants",
+      "payer_index": "Payer {index}",
+      "weight": "Weight: {weight}",
+      "no_note": "No note",
+      "no_receipt": "No receipt",
+      "payer_mode": {
+        "single": "Single payer",
+        "multi": "Multiple payers"
+      }
+    },
+    "expense_editor": {
+      "title_create": "New expense",
+      "title_edit": "Edit expense",
+      "share_compute_failed": "Failed to calculate shares",
+      "select_date_time": "Please select date and time",
+      "need_valid_share": "Add at least one valid share",
+      "need_at_least_one_payer": "Add at least one payer",
+      "multi_payer_total_mismatch": "Payer totals must match the computed total",
+      "need_payer_member": "Please select a payer",
+      "create_success": "Expense created",
+      "update_success": "Expense updated",
+      "save_failed": "Failed to save expense",
+      "draft_saved": "Expense draft saved",
+      "draft_save_failed": "Failed to save draft",
+      "switch_to_multi": "Switch to multiple payers",
+      "switch_to_single": "Switch to single payer",
+      "payer_amount": "Amount",
+      "add_payer": "Add payer",
+      "note_placeholder": "Optional note",
+      "quick_notes": "Quick notes",
+      "member_placeholder": "Select a member",
+      "amount_placeholder": "Amount",
+      "add_direct_share": "Add direct share",
+      "common_total": "Common-share total",
+      "participants": "Participants",
+      "participants_placeholder": "Select participants",
+      "weight_settings": "Weight settings",
+      "summary_total": "Computed total",
+      "payer_total": "Payer total: {amount}",
+      "delete_receipt_title": "Delete receipt?",
+      "delete_receipt_description": "The bound receipt will be removed from this expense.",
+      "delete_receipt": "Delete receipt",
+      "upload_receipt": "Upload receipt",
+      "receipt_bound_message": "Bound receipt: {file_name}",
+      "receipt_bound_parsed": "Parsed result available",
+      "receipt_bound_unparsed": "Receipt is bound but not parsed yet",
+      "receipt_optional_hint": "Receipts are optional. Upload one to assist allocation.",
+      "save_draft": "Save draft",
+      "create_action": "Save expense",
+      "update_action": "Save changes"
+    },
+    "members": {
+      "title": "Members",
+      "add": "Add member",
+      "create_title": "Create member",
+      "edit_title": "Edit member",
+      "create_success": "Member created",
+      "update_success": "Member updated",
+      "delete_failed": "Failed to delete member",
+      "delete_confirm_title": "Delete this member?",
+      "delete_confirm_description": "This action cannot be undone.",
+      "name": "Name",
+      "name_required": "Please enter a member name",
+      "linked_user": "Linked user",
+      "no_linked_user": "No linked user",
+      "enabled": "Enabled",
+      "status": "Status"
+    },
+    "mobile": {
+      "weekdays": {
+        "sun": "Sun",
+        "mon": "Mon",
+        "tue": "Tue",
+        "wed": "Wed",
+        "thu": "Thu",
+        "fri": "Fri",
+        "sat": "Sat"
+      }
+    },
+    "mobile_delete_expense": {
+      "title": "Delete expense",
+      "warning_title": "Warning",
+      "warning_description": "Deleting this expense will remove its allocations and receipt links.",
+      "no_note": "No note"
+    },
+    "mobile_delete_ledger": {
+      "warning_title": "Warning",
+      "confirm_hint": "Type the ledger name to confirm deletion.",
+      "input_placeholder": "Enter ledger name"
+    },
+    "mobile_expense_detail": {
+      "loading": "Loading expense...",
+      "empty": "Expense not found",
+      "amount_label": "Total",
+      "status_settled": "Settled",
+      "status_unsettled": "Unsettled",
+      "bound_receipts": "Bound receipts"
+    },
+    "mobile_expense_form": {
+      "loading": "Loading expense editor...",
+      "no_permission": "You do not have permission to create or edit expenses in this ledger.",
+      "basic_info_title": "Basic info",
+      "payer_mode_single": "Single payer",
+      "payer_mode_multi": "Multiple payers",
+      "amount_placeholder": "Negative values are allowed",
+      "receipt_uploaded": "Receipt uploaded. You can parse it now or save the expense directly.",
+      "receipt_status_parsed": "Parsed, ready to assign items",
+      "receipt_status_failed": "Parsing failed, retry available",
+      "receipt_status_processing": "Parsing receipt...",
+      "receipt_status_bound": "Receipt attached"
+    },
+    "mobile_finance": {
+      "balance_title": "Current balances",
+      "balance_caption": "{paid} paid / {owed} owed",
+      "transfer_title": "Transfer suggestions",
+      "no_note": "No note",
+      "no_shares": "No share items"
+    },
+    "mobile_ledger_form": {
+      "manage_title": "Ledger management",
+      "manage_loading": "Loading ledger management...",
+      "settings_loading": "Loading ledger settings...",
+      "members_empty": "No members yet",
+      "balances_empty": "No balance data yet.",
+      "settlement_batch_summary": "{count} expenses / {mode}",
+      "settlements_empty": "No settlement history yet.",
+      "visible_users_title": "Visible users",
+      "auto_cleanup_enabled": "Auto-delete drafts"
+    },
+    "mobile_ledger_view": {
+      "loading": "Loading expenses...",
+      "load_failed": "Failed to load expenses. Try again later.",
+      "empty": "No saved expenses yet",
+      "loading_more": "Loading more expenses...",
+      "has_more": "Loaded latest {count}. Scroll down to load more.",
+      "all_loaded": "Loaded all {count} expenses",
+      "tools_title": "Ledger actions",
+      "settings_caption": "Edit ledger info, settlement rules, and visible users",
+      "manage_caption": "Review members, balances, and settlement history",
+      "settlement_caption": "Generate a settlement plan for unsettled expenses",
+      "remaining_time": "Left {value}"
+    },
+    "mobile_ledgers": {
+      "search_placeholder": "Search ledgers",
+      "loading": "Loading ledgers...",
+      "count": "{count}",
+      "quick_entry_picker_title": "Choose the default ledger for quick entry",
+      "quick_entry_default": "Default",
+      "quick_entry_empty": "No ledger is currently available for quick entry."
+    },
+    "mobile_member_form": {
+      "loading": "Loading member...",
+      "info_title": "Member info",
+      "save_failed": "Failed to save member",
+      "delete_action": "Delete member",
+      "confirm_delete_twice": "Tap again to confirm"
+    },
+    "mobile_parsed_receipt": {
+      "title": "Parsed receipt",
+      "loading": "Loading parsed receipt...",
+      "empty": "No parsed receipt result",
+      "items_title": "Parsed items",
+      "no_result": "No parsed result available"
+    },
+    "mobile_receipt_parse": {
+      "loading": "Loading receipt parser...",
+      "empty": "Receipt not found"
+    },
+    "mobile_related_expenses": {
+      "loading": "Loading related expenses...",
+      "list_title": "Related expenses"
+    },
+    "mobile_settlement_detail": {
+      "loading": "Loading settlement...",
+      "empty": "Settlement batch not found",
+      "info_title": "Batch info",
+      "confirmed_at": "Confirmed at",
+      "expense_range": "Expense range",
+      "expense_count": "{count} expenses",
+      "included_expenses": "Included expenses",
+      "no_expenses": "No expenses in this batch",
+      "cancel_confirm_again": "Tap again to cancel"
+    },
+    "mobile_settlement_preview": {
+      "scope_title": "Settlement scope",
+      "expenses_title": "Included expenses",
+      "expense_count": "{count}",
+      "confirm_again": "Confirm again"
+    },
+    "mobile_user_form": {
+      "loading": "Loading user...",
+      "info_title": "User info",
+      "ledger_loading": "Loading managed ledgers...",
+      "save_action": "Save user",
+      "forbidden": "You do not have permission to edit this user."
+    },
+    "mobile_users": {
+      "loading": "Loading users...",
+      "empty": "No users found",
+      "no_email": "No email"
+    },
+    "related_expenses": {
+      "title": "Related expenses",
+      "empty": "No related expenses"
+    },
+    "settlement": {
+      "preview_title": "Settlement preview",
+      "preview_failed": "Failed to generate preview",
+      "confirm_title": "Confirm settlement",
+      "confirm_action": "Confirm settlement",
+      "confirm_description": "Confirming will lock the selected expenses and create transfer records.",
+      "confirm_success": "Settlement confirmed",
+      "confirm_failed": "Failed to confirm settlement",
+      "cancel_action": "Cancel settlement",
+      "selected_count": "{count} selected",
+      "select_at_least_one_expense": "Select at least one expense",
+      "updating_preview": "Updating preview...",
+      "no_unsettled_expenses": "No unsettled expenses available",
+      "no_transfer_needed": "No transfer needed",
+      "transfer_from": "From",
+      "transfer_to": "To",
+      "detail_title": "Settlement details",
+      "batch_summary": "{status} / {count} expenses",
+      "batch_expenses_empty": "No expenses in this batch",
+      "mode": {
+        "manual": "Manual",
+        "scheduled": "Scheduled"
+      },
+      "status": {
+        "draft": "Draft",
+        "confirmed": "Confirmed",
+        "cancelled": "Cancelled"
+      }
+    },
+    "users": {
+      "list_title": "Users",
+      "create": "Create user",
+      "create_title": "Create user",
+      "edit_title": "Edit user",
+      "create_success": "User created",
+      "create_failed": "Failed to create user",
+      "update_success": "User updated",
+      "update_failed": "Failed to update user",
+      "forbidden": "You do not have permission to manage users",
+      "username": "Username",
+      "email": "Email",
+      "enabled": "Enabled",
+      "status": "Status",
+      "permission_group": "Permission group",
+      "permission_group_required": "Please select a permission group",
+      "new_password": "New password",
+      "new_password_placeholder": "Leave blank to keep the current password",
+      "managed_ledgers": "Managed ledgers",
+      "no_managed_ledgers": "No ledgers",
+      "ledger_name": "Ledger",
+      "ledger_access": "Access",
+      "owner": "Owner",
+      "shared": "Shared",
+      "actions": "Actions"
+    }
+  },
+  "permission_group": {
+    "superadmin": {
+      "label": "Superadmin",
+      "description": "Full platform access, including all users, permission groups, and ledgers."
+    },
+    "admin": {
+      "label": "Admin",
+      "description": "Can manage regular users and the business data they are allowed to see."
+    },
+    "user": {
+      "label": "User",
+      "description": "Can access assigned ledgers and operate within each ledger role."
+    }
+  },
+  "message": {
+    "auth": {
+      "logged_out": "Logged out",
+      "other_sessions_revoked": "Logged out {count} other session(s)"
+    },
+    "ledger": {
+      "deleted": "Ledger deleted",
+      "member": {
+        "deleted": "Member deleted"
+      }
+    },
+    "expense": {
+      "deleted": "Expense deleted"
+    },
+    "expense_draft": {
+      "deleted": "Expense draft deleted"
+    },
+    "receipt": {
+      "deleted": "Receipt deleted"
+    },
+    "user": {
+      "removed_from_ledger": "User ledger access removed"
+    }
+  },
+  "warning": {
+    "receipt": {
+      "no_items": "No assignable items were detected",
+      "total_mismatch": "The item total does not match the total candidate"
+    }
+  },
+  "error": {
+    "request": {
+      "forbidden": "You do not have permission to perform this action",
+      "not_found": "The requested resource was not found",
+      "conflict": "The request conflicts with the current state",
+      "unprocessable_entity": "The request payload is invalid",
+      "bad_request": "Invalid request",
+      "unexpected": "Request failed",
+      "validation": "Validation failed. Please review your input."
+    },
+    "setup": {
+      "already_initialized": "The system has already been initialized"
+    },
+    "auth": {
+      "invalid_credentials": "Invalid username or password",
+      "account_inactive": "This account is inactive",
+      "username_required": "Username is required",
+      "username_exists": "Username already exists",
+      "email_exists": "Email already exists",
+      "current_password_required": "Current password is required",
+      "current_password_incorrect": "Current password is incorrect",
+      "password_too_short": "Password must be at least {min_length} characters",
+      "new_password_required": "New password is required",
+      "authentication_required": "Please sign in first",
+      "superadmin_required": "Only superadmins can perform this action",
+      "admin_required": "Only admins can perform this action"
+    },
+    "ledger": {
+      "not_found": "Ledger not found",
+      "access_denied": "Access to this ledger is denied",
+      "insufficient_permissions": "Insufficient ledger permissions",
+      "owner_required": "Only the ledger owner can perform this action",
+      "scheduled_cycle_unsupported": "Scheduled settlements only support weekly or monthly cycles",
+      "settlement_day_required": "Scheduled settlements require a settlement day",
+      "weekly_settlement_day_invalid": "Weekly settlement day must be between 1 and 7",
+      "monthly_settlement_day_invalid": "Monthly settlement day must be between 1 and 28",
+      "visible_users_unknown": "Visible users include unknown user ids: {user_ids}",
+      "manager_cannot_edit_self_access": "Non-owner managers cannot edit their own ledger access",
+      "manager_cannot_edit_other_manager": "Non-owner managers cannot edit other managers",
+      "owner_required_for_manager_assignment": "Only the ledger owner can grant manager access",
+      "member": {
+        "not_found": "Member not found",
+        "has_related_expenses": "This member has related expenses and cannot be deleted",
+        "has_related_settlements": "This member has related settlement records and cannot be deleted"
+      }
+    },
+    "expense": {
+      "single_payer_member_required": "Single-payer mode requires a payer member",
+      "multi_payer_entries_required": "Multi-payer mode requires payer entries",
+      "shares_required": "At least one share is required",
+      "payer_total_mismatch": "Payer totals must match share totals",
+      "payer_member_required": "A payer member is required",
+      "payer_member_invalid": "Payer members must belong to the current ledger",
+      "share_zero_not_allowed": "Share amounts cannot be zero",
+      "share_member_invalid": "Share members must belong to the current ledger",
+      "not_found": "Expense not found",
+      "editor_must_own": "Editors can only modify expenses they created",
+      "locked": "Settled expenses cannot be modified"
+    },
+    "expense_draft": {
+      "attachment_invalid_for_ledger": "The draft receipt does not belong to the current ledger",
+      "attachment_already_bound": "This receipt is already bound to a finalized expense",
+      "job_invalid_for_ledger": "The draft parse job does not belong to the current ledger",
+      "job_attachment_mismatch": "The draft receipt does not match the parse result",
+      "not_found": "Expense draft not found"
+    },
+    "receipt": {
+      "file_missing": "Receipt file not found",
+      "not_found": "Receipt not found",
+      "editor_must_own_expense": "Editors can only manage receipts on expenses they created",
+      "job_not_found": "Receipt parse job not found",
+      "job_not_done": "Receipt parsing is not finished yet",
+      "job_invalid_for_ledger": "The receipt parse job does not belong to the current ledger",
+      "attachment_invalid_for_ledger": "The receipt does not belong to the current ledger",
+      "attachment_already_bound": "This receipt is already bound to another expense",
+      "job_attachment_mismatch": "The selected receipt does not match the parse result",
+      "parse_failed": "Receipt parsing failed",
+      "ocr_unavailable": "OCR is unavailable. Check whether Tesseract is installed.",
+      "ocr_failed": "OCR failed",
+      "upload": {
+        "unsupported_file_type": "Only PDF and image files are supported",
+        "filename_required": "Uploaded files must include a filename"
+      }
+    },
+    "settlement": {
+      "expense_selection_unavailable": "The following expenses are unavailable for settlement: {expense_ids}",
+      "preview_stale": "The settlement preview is stale. Refresh it first.",
+      "no_unsettled_expenses": "No unsettled expenses are available",
+      "batch": {
+        "not_found": "Settlement batch not found",
+        "already_cancelled": "This settlement batch has already been cancelled"
+      },
+      "draft_batch": {
+        "not_found": "Settlement draft not found",
+        "empty": "The settlement draft contains no expenses to confirm"
+      }
+    },
+    "user": {
+      "username_required": "Username is required",
+      "password_too_short": "Password must be at least {min_length} characters",
+      "username_exists": "Username already exists",
+      "email_exists": "Email already exists",
+      "superadmin_mutation_forbidden": "Superadmin accounts cannot be created, changed, or managed here",
+      "admin_can_only_assign_user_group": "Admins can only assign the user permission group",
+      "admin_can_only_manage_user_group": "Admins can only manage regular users",
+      "not_found": "User not found",
+      "cannot_disable_self": "You cannot disable your own account",
+      "ledger_owner_cannot_be_removed": "The ledger owner cannot be removed from their own ledger",
+      "ledger_access_not_found": "This user has no access entry for that ledger"
+    }
+  }
+}

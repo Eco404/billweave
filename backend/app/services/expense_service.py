@@ -1,12 +1,15 @@
+from __future__ import annotations
+
 import hashlib
 import json
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
-from fastapi import HTTPException, status
+from fastapi import status
 from sqlalchemy import exists, func, or_, select
 from sqlalchemy.orm import Session, selectinload
 
+from backend.app.core.messages import raise_app_error
 from backend.app.core.security import utcnow
 from backend.app.models.attachment import Attachment, ReceiptParseJob
 from backend.app.models.enums import AccessRole, ExpensePayerMode, SettlementBatchStatus
@@ -89,19 +92,13 @@ def _normalize_payers(
 
     if payer_mode == ExpensePayerMode.SINGLE:
         if payer_member_id is None:
-            raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                detail="Single-payer expenses require a payer member.",
-            )
+            raise_app_error(status.HTTP_422_UNPROCESSABLE_ENTITY, "error.expense.single_payer_member_required")
         return [ExpenseParticipantAmountInput(member_id=payer_member_id, amount_cents=total_amount_cents)]
 
     if current_expense is not None:
         return _current_payers(current_expense)
 
-    raise HTTPException(
-        status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-        detail="Multi-payer expenses require payer entries.",
-    )
+    raise_app_error(status.HTTP_422_UNPROCESSABLE_ENTITY, "error.expense.multi_payer_entries_required")
 
 
 def _resolve_payer_member_id(
@@ -131,12 +128,12 @@ def _validate_expense_payload(
 ) -> ResolvedExpensePayload:
     ledger = db.get(Ledger, ledger_id)
     if not ledger:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Ledger not found.")
+        raise_app_error(status.HTTP_404_NOT_FOUND, "error.ledger.not_found")
 
     current_total = current_expense.total_amount_cents if current_expense is not None else None
     share_total = _sum_amounts(payload.shares) if payload.shares is not None else current_total
     if share_total is None:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Expense shares are required.")
+        raise_app_error(status.HTTP_422_UNPROCESSABLE_ENTITY, "error.expense.shares_required")
 
     payer_mode = payload.payer_mode or (current_expense.payer_mode if current_expense is not None else ExpensePayerMode.SINGLE)
     provisional_payers = (
@@ -153,31 +150,19 @@ def _validate_expense_payload(
     payer_total = _sum_amounts(payers)
 
     if payer_total != share_total:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail="Expense payer totals must match the share totals.",
-        )
+        raise_app_error(status.HTTP_422_UNPROCESSABLE_ENTITY, "error.expense.payer_total_mismatch")
 
     if payer_member_id is None:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail="Expense payer member is required.",
-        )
+        raise_app_error(status.HTTP_422_UNPROCESSABLE_ENTITY, "error.expense.payer_member_required")
 
     primary_payer = db.get(LedgerMember, payer_member_id)
     if not primary_payer or primary_payer.ledger_id != ledger_id:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail="Payer member must belong to the same ledger.",
-        )
+        raise_app_error(status.HTTP_422_UNPROCESSABLE_ENTITY, "error.expense.payer_member_invalid")
 
     if payload.receipt_parse_job_id is not None:
         parse_job = db.get(ReceiptParseJob, payload.receipt_parse_job_id)
         if not parse_job or parse_job.ledger_id != ledger_id:
-            raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                detail="票据解析任务不属于当前账本。",
-            )
+            raise_app_error(status.HTTP_422_UNPROCESSABLE_ENTITY, "error.receipt.job_invalid_for_ledger")
     else:
         parse_job = None
 
@@ -190,43 +175,25 @@ def _validate_expense_payload(
     if attachment_id is not None:
         attachment = db.get(Attachment, attachment_id)
         if not attachment or attachment.ledger_id != ledger_id:
-            raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                detail="Attachment must belong to the same ledger.",
-            )
+            raise_app_error(status.HTTP_422_UNPROCESSABLE_ENTITY, "error.receipt.attachment_invalid_for_ledger")
         current_expense_id = current_expense.id if current_expense is not None else None
         if attachment.expense_id not in (None, current_expense_id):
-            raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                detail="Attachment is already bound to another expense.",
-            )
+            raise_app_error(status.HTTP_422_UNPROCESSABLE_ENTITY, "error.receipt.attachment_already_bound")
         if parse_job is not None and parse_job.attachment_id != attachment_id:
-            raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                detail="票据解析结果与当前选择的票据不匹配。",
-            )
+            raise_app_error(status.HTTP_422_UNPROCESSABLE_ENTITY, "error.receipt.job_attachment_mismatch")
 
     for payer in payers:
         payer_member = db.get(LedgerMember, payer.member_id)
         if not payer_member or payer_member.ledger_id != ledger_id:
-            raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                detail="Expense payer member must belong to the same ledger.",
-            )
+            raise_app_error(status.HTTP_422_UNPROCESSABLE_ENTITY, "error.expense.payer_member_invalid")
 
     if payload.shares is not None:
         for share in payload.shares:
             if share.amount_cents == 0:
-                raise HTTPException(
-                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                    detail="Expense shares must not be zero.",
-                )
+                raise_app_error(status.HTTP_422_UNPROCESSABLE_ENTITY, "error.expense.share_zero_not_allowed")
             member = db.get(LedgerMember, share.member_id)
             if not member or member.ledger_id != ledger_id:
-                raise HTTPException(
-                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                    detail="Expense share member must belong to the same ledger.",
-                )
+                raise_app_error(status.HTTP_422_UNPROCESSABLE_ENTITY, "error.expense.share_member_invalid")
 
     return ResolvedExpensePayload(
         ledger=ledger,
@@ -273,12 +240,9 @@ def assert_expense_write_permission(
         select(Expense.created_by_user_id).where(Expense.id == expense_id, Expense.ledger_id == ledger_id)
     )
     if created_by_user_id is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Expense not found.")
+        raise_app_error(status.HTTP_404_NOT_FOUND, "error.expense.not_found")
     if created_by_user_id != actor_user_id:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Editors can only edit or delete expenses they created.",
-        )
+        raise_app_error(status.HTTP_403_FORBIDDEN, "error.expense.editor_must_own")
 
 
 def create_expense(db: Session, ledger_id: int, created_by_user_id: int, payload: ExpenseCreate) -> Expense:
@@ -337,9 +301,9 @@ def update_expense(db: Session, ledger_id: int, expense_id: int, updated_by_user
         .where(Expense.id == expense_id, Expense.ledger_id == ledger_id)
     )
     if not expense:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Expense not found.")
+        raise_app_error(status.HTTP_404_NOT_FOUND, "error.expense.not_found")
     if is_expense_locked(db, expense_id):
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Settled expenses are locked.")
+        raise_app_error(status.HTTP_409_CONFLICT, "error.expense.locked")
 
     previous_attachment_id = _current_attachment_id(expense)
     resolved = _validate_expense_payload(db, ledger_id, payload, current_expense=expense)
@@ -404,9 +368,9 @@ def delete_expense(db: Session, ledger_id: int, expense_id: int) -> None:
         .where(Expense.id == expense_id, Expense.ledger_id == ledger_id)
     )
     if not expense:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Expense not found.")
+        raise_app_error(status.HTTP_404_NOT_FOUND, "error.expense.not_found")
     if is_expense_locked(db, expense_id):
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Settled expenses are locked.")
+        raise_app_error(status.HTTP_409_CONFLICT, "error.expense.locked")
     attachment_ids = [attachment.id for attachment in expense.attachment_links]
     expense.receipt_parse_job_id = None
     db.flush()
@@ -426,7 +390,7 @@ def get_expense(db: Session, ledger_id: int, expense_id: int) -> Expense:
         .where(Expense.id == expense_id, Expense.ledger_id == ledger_id)
     )
     if not expense:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Expense not found.")
+        raise_app_error(status.HTTP_404_NOT_FOUND, "error.expense.not_found")
     return expense
 
 

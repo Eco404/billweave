@@ -1,4 +1,5 @@
 import type { AllocationInputSnapshot, AllocationSourceItem } from '../api/types';
+import { translate } from '../i18n';
 import { parseAmountToCents } from './format';
 
 export interface DraftDirectShare {
@@ -30,7 +31,7 @@ function distributeByLargestRemainder(
   const absoluteTotal = Math.abs(totalCents);
   const weightTotal = participants.reduce((sum, item) => sum + item.weight, 0);
   if (weightTotal <= 0) {
-    throw new Error('公摊成员权重必须大于 0');
+    throw new Error(translate('ui.expense_editor.common_weight_positive'));
   }
 
   const provisional = participants.map((item) => {
@@ -43,7 +44,7 @@ function distributeByLargestRemainder(
     };
   });
 
-  let remaining = absoluteTotal - provisional.reduce((sum, item) => sum + item.base, 0);
+  const remaining = absoluteTotal - provisional.reduce((sum, item) => sum + item.base, 0);
   provisional.sort((left, right) => {
     if (right.remainder !== left.remainder) {
       return right.remainder - left.remainder;

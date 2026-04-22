@@ -6,13 +6,22 @@ import { useParams } from 'react-router-dom';
 import { api } from '../api/client';
 import type { Expense, Ledger, LedgerBalanceRow, LedgerMember, SettlementBatch, UserOption } from '../api/types';
 import { filterExpensesByRelatedMember } from '../app/expenseRelations';
-import { formatCents, formatDate, formatDateTime, formatUserLabel, parseApiDateTime } from '../app/format';
+import {
+  formatCents,
+  formatDate,
+  formatDateTime,
+  formatSettlementBatchStatus,
+  formatSettlementMode,
+  formatUserLabel,
+  parseApiDateTime,
+} from '../app/format';
 import { BalanceTag } from '../components/BalanceTag';
 import { LedgerFormModal } from '../components/LedgerFormModal';
 import { LedgerWorkspaceNav } from '../components/LedgerWorkspaceNav';
 import { MemberFormModal } from '../components/MemberFormModal';
 import { RelatedExpensesModal } from '../components/RelatedExpensesModal';
 import { SettlementBatchDetailModal } from '../components/SettlementBatchDetailModal';
+import { useI18n } from '../i18n';
 
 interface LedgerManagePageProps {
   currentUserId: number;
@@ -41,6 +50,7 @@ function getBatchExpenseRangeText(batch: SettlementBatch, expenseMap: Map<number
 }
 
 export function LedgerManagePage({ currentUserId }: LedgerManagePageProps) {
+  const { t } = useI18n();
   const { ledgerId } = useParams();
   const queryClient = useQueryClient();
   const [ledgerEditOpen, setLedgerEditOpen] = useState(false);
@@ -87,30 +97,30 @@ export function LedgerManagePage({ currentUserId }: LedgerManagePageProps) {
   const cancelBatchMutation = useMutation({
     mutationFn: (batchId: number) => api.post<SettlementBatch>(`/ledgers/${ledgerId}/settlement-batches/${batchId}/cancel`),
     onSuccess: async () => {
-      message.success('结算批次已撤销');
+      message.success(t('ui.ledger_manage.cancel_success'));
       await queryClient.invalidateQueries({ queryKey: ['settlement-batches', ledgerId] });
       await queryClient.invalidateQueries({ queryKey: ['expenses', ledgerId] });
       await queryClient.invalidateQueries({ queryKey: ['balances', ledgerId] });
     },
     onError: (error) => {
-      message.error(error instanceof Error ? error.message : '撤销结算失败');
+      message.error(error instanceof Error ? error.message : t('ui.ledger_manage.cancel_failed'));
     },
   });
 
   const deleteMemberMutation = useMutation({
-    mutationFn: (memberId: number) => api.delete<{ message: string }>(`/ledgers/${ledgerId}/members/${memberId}`),
+    mutationFn: (memberId: number) => api.delete(`/ledgers/${ledgerId}/members/${memberId}`),
     onSuccess: async () => {
-      message.success('成员已删除');
+      message.success(t('message.ledger.member.deleted'));
       await queryClient.invalidateQueries({ queryKey: ['members', ledgerId] });
       await queryClient.invalidateQueries({ queryKey: ['balances', ledgerId] });
     },
     onError: (error) => {
-      message.error(error instanceof Error ? error.message : '删除成员失败');
+      message.error(error instanceof Error ? error.message : t('ui.members.delete_failed'));
     },
   });
 
   if (!ledgerId) {
-    return <Result status="404" title="账本不存在" />;
+    return <Result status="404" title={t('ui.ledgers.not_found')} />;
   }
 
   const ledger = ledgerQuery.data;
@@ -148,10 +158,10 @@ export function LedgerManagePage({ currentUserId }: LedgerManagePageProps) {
         <div className="workspace-header">
           <div>
             <Typography.Title level={3} style={{ margin: 0 }}>
-              {ledger?.name ?? `账本 ${ledgerId}`}
+              {ledger?.name ?? `${t('ui.ledgers.title')} ${ledgerId}`}
             </Typography.Title>
             <Typography.Paragraph type="secondary" style={{ marginBottom: 0 }}>
-              在这里查看成员、对账余额和结算历史。
+              {t('ui.ledger_manage.description')}
             </Typography.Paragraph>
           </div>
           <LedgerWorkspaceNav
@@ -167,7 +177,7 @@ export function LedgerManagePage({ currentUserId }: LedgerManagePageProps) {
       {canManageMembers ? (
         <Card
           className="page-card"
-          title="成员"
+          title={t('ui.members.title')}
           extra={
             <Button
               type="primary"
@@ -176,7 +186,7 @@ export function LedgerManagePage({ currentUserId }: LedgerManagePageProps) {
                 setMemberModalOpen(true);
               }}
             >
-              添加成员
+              {t('ui.members.add')}
             </Button>
           }
         >
@@ -186,18 +196,18 @@ export function LedgerManagePage({ currentUserId }: LedgerManagePageProps) {
             dataSource={members}
             pagination={false}
             columns={[
-              { title: '名称', dataIndex: 'name' },
+              { title: t('ui.members.name'), dataIndex: 'name' },
               {
-                title: '关联系统用户',
+                title: t('ui.members.linked_user'),
                 render: (_, record) =>
-                  record.linked_user_id ? userNameMap.get(record.linked_user_id) ?? record.linked_user_id : '-',
+                  record.linked_user_id ? userNameMap.get(record.linked_user_id) ?? record.linked_user_id : t('ui.common.none'),
               },
               {
-                title: '状态',
-                render: (_, record) => (record.is_active ? '启用' : '停用'),
+                title: t('ui.members.status'),
+                render: (_, record) => (record.is_active ? t('ui.common.status_active') : t('ui.common.status_inactive')),
               },
               {
-                title: '操作',
+                title: t('ui.common.actions'),
                 render: (_, record) => (
                   <Space wrap>
                     <Button
@@ -207,17 +217,17 @@ export function LedgerManagePage({ currentUserId }: LedgerManagePageProps) {
                         setMemberModalOpen(true);
                       }}
                     >
-                      编辑
+                      {t('ui.common.edit')}
                     </Button>
                     <Popconfirm
-                      title="确认删除这个成员？"
-                      description="只有该成员没有相关账目时才允许删除。"
-                      okText="删除"
-                      cancelText="取消"
+                      title={t('ui.members.delete_confirm_title')}
+                      description={t('ui.members.delete_confirm_description')}
+                      okText={t('ui.common.delete')}
+                      cancelText={t('ui.common.cancel')}
                       onConfirm={() => deleteMemberMutation.mutate(record.id)}
                     >
                       <Button size="small" danger disabled={deleteMemberMutation.isPending}>
-                        删除
+                        {t('ui.common.delete')}
                       </Button>
                     </Popconfirm>
                   </Space>
@@ -228,7 +238,7 @@ export function LedgerManagePage({ currentUserId }: LedgerManagePageProps) {
         </Card>
       ) : null}
 
-      <Card className="page-card" title="当前对账">
+      <Card className="page-card" title={t('ui.ledger_manage.balances_title')}>
         <Table<LedgerBalanceRow>
           rowKey="member_id"
           loading={balancesQuery.isLoading}
@@ -239,18 +249,18 @@ export function LedgerManagePage({ currentUserId }: LedgerManagePageProps) {
             style: { cursor: 'pointer' },
           })}
           columns={[
-            { title: '成员', dataIndex: 'member_name' },
-            { title: '已付款', render: (_, record) => formatCents(record.paid_total_cents) },
-            { title: '应承担', render: (_, record) => formatCents(record.owed_total_cents) },
+            { title: t('ui.common.member'), dataIndex: 'member_name' },
+            { title: t('ui.common.paid'), render: (_, record) => formatCents(record.paid_total_cents) },
+            { title: t('ui.common.owed'), render: (_, record) => formatCents(record.owed_total_cents) },
             {
-              title: '余额',
+              title: t('ui.common.balance'),
               render: (_, record) => <BalanceTag balanceCents={record.balance_cents} />,
             },
           ]}
         />
       </Card>
 
-      <Card className="page-card" title="结算记录">
+      <Card className="page-card" title={t('ui.ledger_manage.settlements_title')}>
         <Table<SettlementBatch>
           rowKey="id"
           loading={batchesQuery.isLoading}
@@ -258,39 +268,39 @@ export function LedgerManagePage({ currentUserId }: LedgerManagePageProps) {
           pagination={false}
           columns={[
             {
-              title: '结算时间',
+              title: t('ui.ledger_manage.settlement_time'),
               render: (_, record) => formatDateTime(record.confirmed_at ?? record.created_at),
             },
-            { title: '模式', dataIndex: 'mode' },
+            { title: t('ui.common.mode'), render: (_, record) => formatSettlementMode(record.mode) },
             {
-              title: '状态',
-              render: (_, record) => <Tag color="green">{record.status}</Tag>,
+              title: t('ui.common.status'),
+              render: (_, record) => <Tag color="green">{formatSettlementBatchStatus(record.status)}</Tag>,
             },
             {
-              title: '时间范围',
+              title: t('ui.ledger_manage.time_range'),
               render: (_, record) => getBatchExpenseRangeText(record, expenseMap),
             },
             {
-              title: '账单数',
+              title: t('ui.ledger_manage.expense_count'),
               render: (_, record) => record.expense_ids.length,
             },
             {
-              title: '操作',
+              title: t('ui.common.actions'),
               render: (_, record) => (
                 <Space wrap>
                   <Button size="small" onClick={() => setDetailBatch(record)}>
-                    明细
+                    {t('ui.common.details')}
                   </Button>
                   {canConfirmSettlement ? (
                     <Popconfirm
-                      title="撤销这个结算？"
-                      description="撤销后相关账单会重新变为可结算状态。"
-                      okText="撤销"
-                      cancelText="取消"
+                      title={t('ui.ledger_manage.cancel_confirm_title')}
+                      description={t('ui.ledger_manage.cancel_confirm_description')}
+                      okText={t('ui.settlement.cancel_action')}
+                      cancelText={t('ui.common.cancel')}
                       onConfirm={() => cancelBatchMutation.mutate(record.id)}
                     >
                       <Button size="small" danger disabled={cancelBatchMutation.isPending}>
-                        撤销
+                        {t('ui.settlement.cancel_action')}
                       </Button>
                     </Popconfirm>
                   ) : null}

@@ -3,6 +3,7 @@ import type { Location } from 'react-router-dom';
 import { Navigate, Route, Routes } from 'react-router-dom';
 
 import type { CurrentUser } from '../../api/types';
+import { useI18n } from '../../i18n';
 import { MobileAccountSettingsPage } from '../pages/MobileAccountSettingsPage';
 import { MobileDeleteExpensePage } from '../pages/MobileDeleteExpensePage';
 import { MobileDeleteLedgerPage } from '../pages/MobileDeleteLedgerPage';
@@ -27,6 +28,8 @@ interface MobileShellRoutesProps {
 }
 
 export function MobileShellRoutes({ location, user }: MobileShellRoutesProps) {
+  const { t } = useI18n();
+
   return (
     <Routes location={location}>
       <Route path="/" element={<Navigate to="/mobile/ledgers" replace />} />
@@ -53,7 +56,7 @@ export function MobileShellRoutes({ location, user }: MobileShellRoutesProps) {
       <Route path="users/new" element={<MobileUserFormPage user={user} />} />
       <Route path="users/:userId/edit" element={<MobileUserFormPage user={user} />} />
       <Route path="groups" element={<MobileGroupsPage user={user} />} />
-      <Route path="*" element={<Result status="404" title="页面不存在" />} />
+      <Route path="*" element={<Result status="404" title={t('ui.app.not_found')} />} />
     </Routes>
   );
 }

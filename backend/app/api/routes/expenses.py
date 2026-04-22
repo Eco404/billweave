@@ -4,6 +4,7 @@ from fastapi import APIRouter, Query
 
 from backend.app.api.deps import CurrentUser, DBSession
 from backend.app.api.serializers import serialize_expense
+from backend.app.core.messages import build_message
 from backend.app.models.enums import AccessRole
 from backend.app.schemas.common import MessageResponse
 from backend.app.schemas.expense import ExpenseCreate, ExpensePageRead, ExpenseRead, ExpenseUpdate
@@ -99,4 +100,4 @@ def remove_expense(ledger_id: int, expense_id: int, db: DBSession, current_user:
         actor_role=actual_role,
     )
     delete_expense(db, ledger_id, expense_id)
-    return MessageResponse(message="Expense deleted.")
+    return MessageResponse(message=build_message("message.expense.deleted"))

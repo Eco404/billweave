@@ -6,6 +6,7 @@ import { useNavigate } from 'react-router-dom';
 
 import { api } from '../../api/client';
 import { formatPermissionGroup } from '../../app/format';
+import { useI18n } from '../../i18n';
 import type { CurrentUser, PermissionGroupSummary } from '../../api/types';
 import { MobilePage } from '../components/MobilePage';
 import { MobilePanelCard, MobileSectionCard } from '../components/MobileCard';
@@ -27,6 +28,7 @@ function permissionGroupColor(code: PermissionGroupSummary['code']) {
 export function MobileGroupsPage({ user }: MobileGroupsPageProps) {
   const navigate = useNavigate();
   const [expandedCodes, setExpandedCodes] = useState<string[]>([]);
+  const { t, translateMessage } = useI18n();
 
   const groupsQuery = useQuery({
     queryKey: ['permission-groups'],
@@ -39,18 +41,18 @@ export function MobileGroupsPage({ user }: MobileGroupsPageProps) {
   };
 
   return (
-    <MobilePage title="权限组" leftMode="back" backFallback="/mobile/ledgers">
+    <MobilePage title={t('ui.groups.title')} leftMode="back" backFallback="/mobile/ledgers">
       {user.permission_group !== 'superadmin' ? (
         <MobilePanelCard>
-          <Alert type="error" message="仅 superadmin 可以访问权限组管理。" />
+          <Alert type="error" message={t('ui.groups.forbidden')} />
         </MobilePanelCard>
       ) : groupsQuery.isLoading ? (
         <MobilePanelCard>
-          <Typography.Text type="secondary">正在加载权限组...</Typography.Text>
+          <Typography.Text type="secondary">{t('ui.shell.groups')}...</Typography.Text>
         </MobilePanelCard>
       ) : (groupsQuery.data ?? []).length === 0 ? (
         <MobilePanelCard>
-          <Empty description="当前没有权限组" image={Empty.PRESENTED_IMAGE_SIMPLE} />
+          <Empty description={t('ui.groups.no_members')} image={Empty.PRESENTED_IMAGE_SIMPLE} />
         </MobilePanelCard>
       ) : (
         <section className="mobile-stack">
@@ -60,14 +62,14 @@ export function MobileGroupsPage({ user }: MobileGroupsPageProps) {
               <MobileSectionCard
                 key={group.code}
                 title={formatPermissionGroup(group.code)}
-                count={<Tag color={permissionGroupColor(group.code)}>{group.members.length} 人</Tag>}
+                count={<Tag color={permissionGroupColor(group.code)}>{t('ui.common.member_count', { count: group.members.length })}</Tag>}
                 expanded={expanded}
                 onToggle={() => toggleExpanded(group.code)}
               >
                 <div className="mobile-stack compact">
                   {group.description ? (
                     <div className="mobile-groups-copy">
-                      <Typography.Text type="secondary">{group.description}</Typography.Text>
+                      <Typography.Text type="secondary">{translateMessage(group.description)}</Typography.Text>
                     </div>
                   ) : null}
                   {group.members.length > 0 ? (
@@ -76,10 +78,10 @@ export function MobileGroupsPage({ user }: MobileGroupsPageProps) {
                         <div className="mobile-user-card">
                           <div className="mobile-user-main">
                             <div className="mobile-simple-row-title">{member.username}</div>
-                            <div className="mobile-simple-row-caption">{member.email || '未设置邮箱'}</div>
+                            <div className="mobile-simple-row-caption">{member.email || t('ui.common.none')}</div>
                             <div className="mobile-inline-tags">
                               <Tag color={member.is_active ? 'green' : 'default'}>
-                                {member.is_active ? '已启用' : '已停用'}
+                                {member.is_active ? t('ui.common.status_active') : t('ui.common.status_inactive')}
                               </Tag>
                             </div>
                           </div>
@@ -95,7 +97,7 @@ export function MobileGroupsPage({ user }: MobileGroupsPageProps) {
                     ))
                   ) : (
                     <div className="mobile-groups-copy">
-                      <Typography.Text type="secondary">当前没有成员</Typography.Text>
+                      <Typography.Text type="secondary">{t('ui.groups.no_members')}</Typography.Text>
                     </div>
                   )}
                 </div>

@@ -36,7 +36,14 @@ import {
   type DraftDirectShare,
 } from '../../app/allocations';
 import { hydrateExpenseDraftPayload, serializeExpenseDraftPayload } from '../../app/expenseDrafts';
-import { centsToAmountNumber, formatCents, parseAmountToCents, parseApiDateTime } from '../../app/format';
+import {
+  centsToAmountNumber,
+  formatCents,
+  formatMemberFallback,
+  parseAmountToCents,
+  parseApiDateTime,
+} from '../../app/format';
+import { useI18n } from '../../i18n';
 import { MobilePage } from '../components/MobilePage';
 import { useMobileShell } from '../layout/MobileShell';
 import { useMobileBack, useMobileNavigate } from '../navigation';
@@ -98,7 +105,25 @@ function findLatestReceiptJobForAttachment(jobs: ReceiptJob[], attachmentId: num
     .sort((left, right) => right.id - left.id)[0] ?? null;
 }
 
+function getReceiptStatusText(
+  receiptJob: ReceiptJob | null,
+  t: (key: string) => string,
+  options?: { fallbackBound?: boolean },
+) {
+  if (receiptJob?.status === 'done') {
+    return t('ui.mobile_expense_form.receipt_status_parsed');
+  }
+  if (receiptJob?.status === 'failed') {
+    return t('ui.mobile_expense_form.receipt_status_failed');
+  }
+  if (receiptJob?.status === 'processing' || receiptJob?.status === 'queued') {
+    return t('ui.mobile_expense_form.receipt_status_processing');
+  }
+  return options?.fallbackBound ? t('ui.mobile_expense_form.receipt_status_bound') : t('ui.ledger_view.draft_status.not_parsed');
+}
+
 export function MobileExpenseFormPage() {
+  const { t } = useI18n();
   const { ledgerId, expenseId } = useParams();
   const location = useLocation();
   const [searchParams] = useSearchParams();
@@ -107,7 +132,11 @@ export function MobileExpenseFormPage() {
   const { activeLocationKey } = useMobileShell();
   const isEditing = Boolean(expenseId);
   const goBackAfterSave = useMobileBack(
-    ledgerId ? (isEditing && expenseId ? `/mobile/ledgers/${ledgerId}/expenses/${expenseId}` : `/mobile/ledgers/${ledgerId}`) : '/mobile/ledgers',
+    ledgerId
+      ? isEditing && expenseId
+        ? `/mobile/ledgers/${ledgerId}/expenses/${expenseId}`
+        : `/mobile/ledgers/${ledgerId}`
+      : '/mobile/ledgers',
   );
   const [form] = Form.useForm<ExpenseEditorFormValues>();
   const [sessionDraft, setSessionDraft] = useState<ExpenseDraft | null>(null);
@@ -173,6 +202,7 @@ export function MobileExpenseFormPage() {
   const members = membersQuery.data ?? [];
   const ledgerCurrency = ledger?.currency ?? 'CNY';
   const memberNameMap = useMemo(() => buildMemberNameMap(members), [members]);
+  const memberOptions = useMemo(() => members.map((member) => ({ value: member.id, label: member.name })), [members]);
   const canEdit = ledger ? canWriteLedger(ledger.current_user_role) : false;
   const allMemberIds = members.map((member) => member.id);
 
@@ -257,9 +287,7 @@ export function MobileExpenseFormPage() {
     }
 
     const latestJob = findLatestReceiptJobForAttachment(receiptJobsQuery.data ?? [], draftAttachment.id);
-    const seededJobId =
-      initialDraftReceiptJobId ??
-      (latestJob?.status === 'done' ? latestJob.id : undefined);
+    const seededJobId = initialDraftReceiptJobId ?? (latestJob?.status === 'done' ? latestJob.id : undefined);
     form.setFieldsValue({
       attachment_id: draftAttachment.id,
       receipt_parse_job_id: seededJobId,
@@ -292,7 +320,7 @@ export function MobileExpenseFormPage() {
   try {
     sharePreview = buildFinalShares(watchedDirectShares, watchedCommonShares);
   } catch (error) {
-    sharePreviewError = error instanceof Error ? error.message : '分摊计算失败';
+    sharePreviewError = error instanceof Error ? error.message : t('ui.expense_editor.share_compute_failed');
   }
 
   const multiPayerRows = watchedPayers
@@ -352,7 +380,7 @@ export function MobileExpenseFormPage() {
           receipt_parse_job_id: undefined,
         });
       }
-      message.success('票据已上传，可以继续解析，也可以直接保存账单。');
+      message.success(t('ui.mobile_expense_form.receipt_uploaded'));
       await queryClient.invalidateQueries({ queryKey: ['attachments', ledgerId] });
       await queryClient.invalidateQueries({ queryKey: ['receipt-jobs', ledgerId] });
       if (initialExpense) {
@@ -361,13 +389,13 @@ export function MobileExpenseFormPage() {
       }
     },
     onError: (error) => {
-      message.error(error instanceof Error ? error.message : '票据上传失败');
+      message.error(error instanceof Error ? error.message : t('ui.receipt.upload_failed'));
     },
   });
 
   const deleteReceiptMutation = useMutation({
     mutationFn: async (attachmentId: number) => {
-      await api.delete<{ message: string }>(`/ledgers/${ledgerId}/attachments/${attachmentId}`);
+      await api.delete(`/ledgers/${ledgerId}/attachments/${attachmentId}`);
     },
     onSuccess: async () => {
       form.setFieldValue('attachment_id', undefined);
@@ -377,7 +405,7 @@ export function MobileExpenseFormPage() {
         setSessionDraft(refreshedDraft);
         await queryClient.invalidateQueries({ queryKey: ['expense-draft', ledgerId, activeDraft.id] });
       }
-      message.success('票据已删除');
+      message.success(t('message.receipt.deleted'));
       await queryClient.invalidateQueries({ queryKey: ['attachments', ledgerId] });
       await queryClient.invalidateQueries({ queryKey: ['receipt-jobs', ledgerId] });
       if (initialExpense) {
@@ -387,7 +415,7 @@ export function MobileExpenseFormPage() {
       await queryClient.invalidateQueries({ queryKey: ['expense-drafts', ledgerId] });
     },
     onError: (error) => {
-      message.error(error instanceof Error ? error.message : '票据删除失败');
+      message.error(error instanceof Error ? error.message : t('ui.receipt.delete_failed'));
     },
   });
 
@@ -395,10 +423,10 @@ export function MobileExpenseFormPage() {
     mutationFn: async (values: ExpenseEditorFormValues) => {
       const finalShares = buildFinalShares(values.direct_shares ?? [], values.common_shares ?? []);
       if (!values.expense_date) {
-        throw new Error('请选择日期时间');
+        throw new Error(t('ui.expense_editor.select_date_time'));
       }
       if (finalShares.shares.length === 0) {
-        throw new Error('请至少填写一条有效分摊');
+        throw new Error(t('ui.expense_editor.need_valid_share'));
       }
 
       let payerMemberId = values.payer_member_id;
@@ -416,15 +444,15 @@ export function MobileExpenseFormPage() {
         }>;
 
         if (payers.length === 0) {
-          throw new Error('请至少填写一位付款人');
+          throw new Error(t('ui.expense_editor.need_at_least_one_payer'));
         }
         if (payers.reduce((sum, payer) => sum + payer.amount_cents, 0) !== finalShares.totalAmountCents) {
-          throw new Error('多付款人的付款合计必须和分摊合计一致');
+          throw new Error(t('ui.expense_editor.multi_payer_total_mismatch'));
         }
         payerMemberId = payers[0].member_id;
       } else {
         if (!payerMemberId) {
-          throw new Error('请选择付款人');
+          throw new Error(t('ui.expense_editor.need_payer_member'));
         }
         payers = [
           {
@@ -453,8 +481,8 @@ export function MobileExpenseFormPage() {
       }
       return api.post<Expense>(`/ledgers/${ledgerId}/expenses`, payload);
     },
-    onSuccess: async (expense) => {
-      message.success(initialExpense ? '账单已更新' : '账单已创建');
+    onSuccess: async () => {
+      message.success(initialExpense ? t('ui.expense_editor.update_success') : t('ui.expense_editor.create_success'));
       await queryClient.invalidateQueries({ queryKey: ['expense', ledgerId, expenseId] });
       await queryClient.invalidateQueries({ queryKey: ['expenses', ledgerId] });
       await queryClient.invalidateQueries({ queryKey: ['expenses-page', ledgerId] });
@@ -466,20 +494,20 @@ export function MobileExpenseFormPage() {
       goBackAfterSave();
     },
     onError: (error) => {
-      message.error(error instanceof Error ? error.message : '保存失败');
+      message.error(error instanceof Error ? error.message : t('ui.expense_editor.save_failed'));
     },
   });
 
   const saveDraftMutation = useMutation({
     mutationFn: async (values: ExpenseEditorFormValues) => upsertDraft(values),
     onSuccess: async () => {
-      message.success('账单草稿已保存');
+      message.success(t('ui.expense_editor.draft_saved'));
       await queryClient.invalidateQueries({ queryKey: ['attachments', ledgerId] });
       await queryClient.invalidateQueries({ queryKey: ['receipt-jobs', ledgerId] });
       navigate(`/mobile/ledgers/${ledgerId}`);
     },
     onError: (error) => {
-      message.error(error instanceof Error ? error.message : '保存草稿失败');
+      message.error(error instanceof Error ? error.message : t('ui.expense_editor.draft_save_failed'));
     },
   });
 
@@ -494,9 +522,14 @@ export function MobileExpenseFormPage() {
     selectedReceiptJobId ? (receiptJobsQuery.data ?? []).find((job) => job.id === selectedReceiptJobId) ?? null : null;
   const latestDoneJob = attachmentJobs.find((job) => job.status === 'done') ?? null;
   const selectedJob =
-    (selectedJobById && selectedAttachment && selectedJobById.attachment_id === selectedAttachment.id && selectedJobById.status === 'done'
-      ? selectedJobById
-      : latestDoneJob ?? attachmentJobs[0] ?? null) ?? null;
+    (
+      selectedJobById &&
+      selectedAttachment &&
+      selectedJobById.attachment_id === selectedAttachment.id &&
+      selectedJobById.status === 'done'
+        ? selectedJobById
+        : latestDoneJob ?? attachmentJobs[0] ?? null
+    ) ?? null;
 
   useEffect(() => {
     if (!selectedAttachment) {
@@ -589,23 +622,29 @@ export function MobileExpenseFormPage() {
 
   return (
     <MobilePage
-      title={isEditing ? '编辑账单' : '记账'}
+      title={isEditing ? t('ui.expense_editor.title_edit') : t('ui.expense_editor.title_create')}
       subtitle={ledger?.name ?? ''}
       leftMode="back"
-      backFallback={ledgerId ? (isEditing ? `/mobile/ledgers/${ledgerId}/expenses/${expenseId}` : `/mobile/ledgers/${ledgerId}`) : '/mobile/ledgers'}
+      backFallback={
+        ledgerId
+          ? isEditing
+            ? `/mobile/ledgers/${ledgerId}/expenses/${expenseId}`
+            : `/mobile/ledgers/${ledgerId}`
+          : '/mobile/ledgers'
+      }
       stickyFooter={
         canEdit ? (
           isEditing ? (
             <Button type="primary" block loading={saveMutation.isPending} onClick={() => form.submit()}>
-              保存修改
+              {t('ui.expense_editor.update_action')}
             </Button>
           ) : (
             <div className="mobile-footer-actions">
               <Button loading={saveDraftMutation.isPending} onClick={() => saveDraftMutation.mutate(form.getFieldsValue(true))}>
-                保存草稿
+                {t('ui.expense_editor.save_draft')}
               </Button>
               <Button type="primary" loading={saveMutation.isPending} onClick={() => form.submit()}>
-                保存账单
+                {t('ui.expense_editor.create_action')}
               </Button>
             </div>
           )
@@ -614,11 +653,11 @@ export function MobileExpenseFormPage() {
     >
       {loading ? (
         <div className="mobile-surface-card mobile-panel">
-          <Typography.Text type="secondary">正在加载记账页面...</Typography.Text>
+          <Typography.Text type="secondary">{t('ui.mobile_expense_form.loading')}</Typography.Text>
         </div>
       ) : (
         <Form form={form} layout="vertical" onFinish={(values) => saveMutation.mutate(values)} className="mobile-stack">
-          {!canEdit ? <Alert type="warning" message="当前权限不允许记账或编辑账单。" /> : null}
+          {!canEdit ? <Alert type="warning" message={t('ui.mobile_expense_form.no_permission')} /> : null}
 
           <Form.Item name="payer_mode" hidden>
             <Input />
@@ -631,21 +670,21 @@ export function MobileExpenseFormPage() {
           </Form.Item>
 
           <section className="mobile-surface-card mobile-panel mobile-stack compact">
-            <div className="mobile-card-title">基础信息</div>
+            <div className="mobile-card-title">{t('ui.mobile_expense_form.basic_info_title')}</div>
             <Form.Item
-              label="日期时间"
+              label={t('ui.common.datetime')}
               name="expense_date"
-              rules={[{ required: true, message: '请选择日期时间' }]}
+              rules={[{ required: true, message: t('ui.expense_editor.select_date_time') }]}
               style={{ marginBottom: 0 }}
             >
               <DatePicker showTime={{ format: 'HH:mm' }} format="YYYY-MM-DD HH:mm" style={{ width: '100%' }} />
             </Form.Item>
             <div className="mobile-inline-meta">
-              <span className="mobile-inline-label">账本币种</span>
+              <span className="mobile-inline-label">{t('ui.common.currency')}</span>
               <Tag color="blue">{ledgerCurrency}</Tag>
             </div>
             <div className="mobile-stack compact">
-              <div className="mobile-inline-label">付款模式</div>
+              <div className="mobile-inline-label">{t('ui.expense_detail.payer_mode_label')}</div>
               <div className="mobile-segmented">
                 <button
                   type="button"
@@ -658,7 +697,7 @@ export function MobileExpenseFormPage() {
                     }
                   }}
                 >
-                  单人付款
+                  {t('ui.mobile_expense_form.payer_mode_single')}
                 </button>
                 <button
                   type="button"
@@ -683,22 +722,22 @@ export function MobileExpenseFormPage() {
                     form.setFieldValue('payers', createEmptyPayers());
                   }}
                 >
-                  多付款人
+                  {t('ui.mobile_expense_form.payer_mode_multi')}
                 </button>
               </div>
             </div>
           </section>
 
           <section className="mobile-surface-card mobile-panel mobile-stack compact">
-            <div className="mobile-card-title">付款信息</div>
+            <div className="mobile-card-title">{t('ui.expense_detail.payment_info')}</div>
             {watchedPayerMode === 'single' ? (
               <Form.Item
-                label="付款人"
+                label={t('ui.common.payer')}
                 name="payer_member_id"
-                rules={[{ required: true, message: '请选择付款人' }]}
+                rules={[{ required: true, message: t('ui.expense_editor.need_payer_member') }]}
                 style={{ marginBottom: 0 }}
               >
-                <Select options={members.map((member) => ({ value: member.id, label: member.name }))} />
+                <Select options={memberOptions} />
               </Form.Item>
             ) : (
               <Form.List name="payers">
@@ -708,25 +747,27 @@ export function MobileExpenseFormPage() {
                       <div key={field.key} className="mobile-subcard mobile-subcard-with-floating-action">
                         <div className="mobile-subcard-floating-action">
                           <Button size="small" onClick={() => remove(field.name)}>
-                            移除
+                            {t('ui.common.remove')}
                           </Button>
                         </div>
                         <div className="mobile-stack compact">
                           <Form.Item
-                            label="成员"
+                            label={t('ui.common.member')}
                             name={[field.name, 'member_id']}
-                            rules={[{ required: true, message: '请选择成员' }]}
+                            rules={[{ required: true, message: t('ui.ledgers.visible_user_required') }]}
                             style={{ marginBottom: 0 }}
                           >
-                            <Select options={members.map((member) => ({ value: member.id, label: member.name }))} />
+                            <Select options={memberOptions} />
                           </Form.Item>
-                          <Form.Item label="金额" name={[field.name, 'amount']} style={{ marginBottom: 0 }}>
+                          <Form.Item label={t('ui.expense_editor.payer_amount')} name={[field.name, 'amount']} style={{ marginBottom: 0 }}>
                             <InputNumber step={0.01} precision={2} style={{ width: '100%' }} />
                           </Form.Item>
                         </div>
                       </div>
                     ))}
-                    <Button onClick={() => add({ member_id: undefined, amount: undefined })}>添加付款人</Button>
+                    <Button onClick={() => add({ member_id: undefined, amount: undefined })}>
+                      {t('ui.expense_editor.add_payer')}
+                    </Button>
                   </div>
                 )}
               </Form.List>
@@ -734,13 +775,13 @@ export function MobileExpenseFormPage() {
           </section>
 
           <section className="mobile-surface-card mobile-panel mobile-stack compact">
-            <div className="mobile-card-title">备注</div>
+            <div className="mobile-card-title">{t('ui.common.note')}</div>
             <Form.Item name="note" style={{ marginBottom: 0 }}>
-              <Input.TextArea autoSize={{ minRows: 1, maxRows: 6 }} placeholder="可选，用于补充说明" />
+              <Input.TextArea autoSize={{ minRows: 1, maxRows: 6 }} placeholder={t('ui.expense_editor.note_placeholder')} />
             </Form.Item>
             {noteSuggestions.length > 0 ? (
               <div className="mobile-stack compact">
-                <Typography.Text type="secondary">快捷备注</Typography.Text>
+                <Typography.Text type="secondary">{t('ui.expense_editor.quick_notes')}</Typography.Text>
                 <div className="note-suggestions-row">
                   {noteSuggestions.map((note) => (
                     <Tooltip key={note} title={note}>
@@ -755,7 +796,7 @@ export function MobileExpenseFormPage() {
           </section>
 
           <section className="mobile-surface-card mobile-panel mobile-stack compact">
-            <div className="mobile-card-title">分摊</div>
+            <div className="mobile-card-title">{t('ui.expense_detail.direct_shares')}</div>
             <Form.List name="direct_shares">
               {(fields, { add, remove }) => (
                 <div className="mobile-stack compact">
@@ -763,32 +804,39 @@ export function MobileExpenseFormPage() {
                     <div key={field.key} className="mobile-subcard mobile-subcard-with-floating-action">
                       <div className="mobile-subcard-floating-action">
                         <Button size="small" onClick={() => remove(field.name)}>
-                          移除
+                          {t('ui.common.remove')}
                         </Button>
                       </div>
                       <div className="mobile-stack compact">
                         <Form.Item
-                          label="成员"
+                          label={t('ui.common.member')}
                           name={[field.name, 'member_id']}
-                          rules={[{ required: true, message: '请选择成员' }]}
+                          rules={[{ required: true, message: t('ui.ledgers.visible_user_required') }]}
                           style={{ marginBottom: 0 }}
                         >
-                          <Select options={members.map((member) => ({ value: member.id, label: member.name }))} />
+                          <Select options={memberOptions} />
                         </Form.Item>
-                        <Form.Item label="金额" name={[field.name, 'amount']} style={{ marginBottom: 0 }}>
-                          <InputNumber step={0.01} precision={2} style={{ width: '100%' }} placeholder="支持负值" />
+                        <Form.Item label={t('ui.common.amount')} name={[field.name, 'amount']} style={{ marginBottom: 0 }}>
+                          <InputNumber
+                            step={0.01}
+                            precision={2}
+                            style={{ width: '100%' }}
+                            placeholder={t('ui.mobile_expense_form.amount_placeholder')}
+                          />
                         </Form.Item>
                       </div>
                     </div>
                   ))}
-                  <Button onClick={() => add({ member_id: undefined, amount: undefined, source_items: [] })}>添加分摊</Button>
+                  <Button onClick={() => add({ member_id: undefined, amount: undefined, source_items: [] })}>
+                    {t('ui.expense_editor.add_direct_share')}
+                  </Button>
                 </div>
               )}
             </Form.List>
           </section>
 
           <section className="mobile-surface-card mobile-panel mobile-stack compact">
-            <div className="mobile-card-title">公摊</div>
+            <div className="mobile-card-title">{t('ui.expense_detail.common_shares')}</div>
             <Form.List name="common_shares">
               {(fields, { add, remove }) => (
                 <div className="mobile-stack compact">
@@ -796,18 +844,22 @@ export function MobileExpenseFormPage() {
                     <div key={field.key} className="mobile-subcard mobile-subcard-with-floating-action">
                       <div className="mobile-subcard-floating-action">
                         <Button size="small" onClick={() => remove(field.name)}>
-                          移除
+                          {t('ui.common.remove')}
                         </Button>
                       </div>
                       <div className="mobile-stack compact">
-                        <Form.Item label="公摊总额" name={[field.name, 'amount']} style={{ marginBottom: 0 }}>
+                        <Form.Item label={t('ui.expense_editor.common_total')} name={[field.name, 'amount']} style={{ marginBottom: 0 }}>
                           <InputNumber step={0.01} precision={2} style={{ width: '100%' }} />
                         </Form.Item>
-                        <Form.Item label="参与成员" name={[field.name, 'participant_ids']} style={{ marginBottom: 0 }}>
+                        <Form.Item
+                          label={t('ui.expense_editor.participants')}
+                          name={[field.name, 'participant_ids']}
+                          style={{ marginBottom: 0 }}
+                        >
                           <Select
                             mode="multiple"
-                            placeholder="选择参与成员"
-                            options={members.map((member) => ({ value: member.id, label: member.name }))}
+                            placeholder={t('ui.expense_editor.participants_placeholder')}
+                            options={memberOptions}
                             popupRender={(menu) => (
                               <>
                                 <div className="select-popup-action-bar" onMouseDown={(event) => event.preventDefault()}>
@@ -817,7 +869,7 @@ export function MobileExpenseFormPage() {
                                     disabled={allMemberIds.length === 0}
                                     onClick={() => updateCommonShareParticipants(field.name, allMemberIds)}
                                   >
-                                    全选
+                                    {t('ui.common.select_all')}
                                   </Button>
                                 </div>
                                 {menu}
@@ -848,11 +900,11 @@ export function MobileExpenseFormPage() {
 
                             return (
                               <div className="mobile-stack compact">
-                                <Typography.Text type="secondary">权重设置</Typography.Text>
+                                <Typography.Text type="secondary">{t('ui.expense_editor.weight_settings')}</Typography.Text>
                                 {participantIds.map((memberId: number, weightIndex: number) => (
                                   <div key={memberId} className="mobile-kv-row">
                                     <div className="mobile-kv-title">
-                                      {memberNameMap.get(memberId) ?? `成员 ${memberId}`}
+                                      {memberNameMap.get(memberId) ?? formatMemberFallback(memberId)}
                                     </div>
                                     <div className="mobile-inline-field">
                                       <Form.Item
@@ -882,8 +934,10 @@ export function MobileExpenseFormPage() {
                       </div>
                     </div>
                   ))}
-                  <Button onClick={() => add({ amount: undefined, participant_ids: [], participant_weights: [], source_items: [] })}>
-                    添加公摊
+                  <Button
+                    onClick={() => add({ amount: undefined, participant_ids: [], participant_weights: [], source_items: [] })}
+                  >
+                    {t('ui.receipt.create_common')}
                   </Button>
                 </div>
               )}
@@ -891,19 +945,19 @@ export function MobileExpenseFormPage() {
           </section>
 
           <section className="mobile-surface-card mobile-panel mobile-stack compact">
-            <div className="mobile-card-title">自动汇总总额</div>
+            <div className="mobile-card-title">{t('ui.expense_editor.summary_total')}</div>
             <div className="mobile-summary-total">
               {formatCents(sharePreview.totalAmountCents)} {ledgerCurrency}
             </div>
             {watchedPayerMode === 'multi' ? (
               <Typography.Text type={multiPayerMismatch ? 'danger' : 'secondary'}>
-                付款合计：{formatCents(multiPayerTotalCents)} {ledgerCurrency}
+                {t('ui.expense_editor.payer_total', { amount: `${formatCents(multiPayerTotalCents)} ${ledgerCurrency}` })}
               </Typography.Text>
             ) : null}
             <div className="mobile-chip-row">
               {sharePreview.shares.map((share) => (
                 <span key={share.member_id} className="mobile-chip">
-                  {memberNameMap.get(share.member_id) ?? `成员 ${share.member_id}`}
+                  {memberNameMap.get(share.member_id) ?? formatMemberFallback(share.member_id)}
                   <strong>{formatCents(share.amount_cents)}</strong>
                 </span>
               ))}
@@ -911,10 +965,10 @@ export function MobileExpenseFormPage() {
           </section>
 
           {sharePreviewError ? <Alert type="error" message={sharePreviewError} /> : null}
-          {multiPayerMismatch ? <Alert type="error" message="多付款人的付款合计必须与自动汇总总额一致。" /> : null}
+          {multiPayerMismatch ? <Alert type="error" message={t('ui.expense_editor.multi_payer_total_mismatch')} /> : null}
 
           <section className="mobile-surface-card mobile-panel mobile-stack compact">
-            <div className="mobile-card-title">票据</div>
+            <div className="mobile-card-title">{t('ui.expense_detail.attachments')}</div>
             <input
               id="mobile-expense-upload-input"
               type="file"
@@ -936,13 +990,7 @@ export function MobileExpenseFormPage() {
                     {selectedAttachment.file_name}
                   </div>
                   <div className="mobile-file-caption">
-                    {selectedJob?.status === 'done'
-                      ? '已解析，可继续分配项目'
-                      : selectedJob?.status === 'failed'
-                        ? '解析失败，可重新解析'
-                        : selectedJob?.status === 'processing' || selectedJob?.status === 'queued'
-                          ? '正在解析票据'
-                          : '已绑定票据'}
+                    {getReceiptStatusText(selectedJob, t, { fallbackBound: true })}
                   </div>
                 </div>
                 <Space size="small" wrap>
@@ -967,17 +1015,17 @@ export function MobileExpenseFormPage() {
                     }}
                     disabled={deleteReceiptMutation.isPending}
                   >
-                    解析
+                    {t('ui.receipt.parse_title')}
                   </Button>
                   <Button href={buildAttachmentFileUrl(String(ledgerId), selectedAttachment.id)} target="_blank">
-                    查看票据
+                    {t('ui.common.view_receipt')}
                   </Button>
                   <Button
                     danger
                     loading={deleteReceiptMutation.isPending}
                     onClick={() => deleteReceiptMutation.mutate(selectedAttachment.id)}
                   >
-                    删除票据
+                    {t('ui.expense_editor.delete_receipt')}
                   </Button>
                 </Space>
               </div>
@@ -987,7 +1035,7 @@ export function MobileExpenseFormPage() {
                 loading={uploadMutation.isPending}
                 onClick={() => document.getElementById('mobile-expense-upload-input')?.click()}
               >
-                上传票据
+                {t('ui.expense_editor.upload_receipt')}
               </Button>
             )}
           </section>

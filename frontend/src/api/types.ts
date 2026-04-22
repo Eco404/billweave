@@ -1,5 +1,6 @@
 export type AccessRole = 'viewer' | 'editor' | 'manager';
 export type PermissionGroup = 'superadmin' | 'admin' | 'user';
+export type LocaleCode = 'zh-CN' | 'en-US';
 export type SettlementMode = 'manual' | 'scheduled';
 export type SettlementCycle = 'manual' | 'weekly' | 'monthly' | 'custom';
 export type ReceiptJobStatus = 'queued' | 'processing' | 'done' | 'failed';
@@ -11,12 +12,22 @@ export interface SetupStatus {
   initialized: boolean;
 }
 
+export interface MessageDescriptor {
+  code: string;
+  params?: Record<string, string | number | boolean | null>;
+}
+
+export interface ApiMessageResponse {
+  message: MessageDescriptor;
+}
+
 export interface CurrentUser {
   id: number;
   username: string;
   email: string | null;
   is_active: boolean;
   permission_group: PermissionGroup;
+  locale: LocaleCode;
   last_login_at: string | null;
 }
 
@@ -232,7 +243,7 @@ export interface ReceiptJob {
   status: ReceiptJobStatus;
   raw_text: string | null;
   parsed_result_json: Record<string, unknown> | null;
-  error_message: string | null;
+  error: MessageDescriptor | null;
   created_at: string;
   updated_at: string;
   finished_at: string | null;

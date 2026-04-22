@@ -2,6 +2,7 @@ import { LogoutOutlined, SettingOutlined, TeamOutlined, UserOutlined, WalletOutl
 import { Button, Layout, Menu, Typography } from 'antd';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 
+import { useI18n } from '../i18n';
 import type { CurrentUser } from '../api/types';
 
 const { Header, Content, Sider } = Layout;
@@ -14,16 +15,17 @@ interface AppShellProps {
 export function AppShell({ user, onLogout }: AppShellProps) {
   const navigate = useNavigate();
   const location = useLocation();
+  const { t } = useI18n();
 
   const canManageUsers = user.permission_group === 'superadmin' || user.permission_group === 'admin';
   const canManagePermissionGroups = user.permission_group === 'superadmin';
 
   const menuItems = [
-    { key: '/ledgers', icon: <WalletOutlined />, label: <Link to="/ledgers">账本</Link> },
-    { key: '/settings', icon: <SettingOutlined />, label: <Link to="/settings">账号设置</Link> },
-    ...(canManageUsers ? [{ key: '/users', icon: <UserOutlined />, label: <Link to="/users">用户管理</Link> }] : []),
+    { key: '/ledgers', icon: <WalletOutlined />, label: <Link to="/ledgers">{t('ui.shell.ledgers')}</Link> },
+    { key: '/settings', icon: <SettingOutlined />, label: <Link to="/settings">{t('ui.shell.settings')}</Link> },
+    ...(canManageUsers ? [{ key: '/users', icon: <UserOutlined />, label: <Link to="/users">{t('ui.shell.users')}</Link> }] : []),
     ...(canManagePermissionGroups
-      ? [{ key: '/groups', icon: <TeamOutlined />, label: <Link to="/groups">权限组</Link> }]
+      ? [{ key: '/groups', icon: <TeamOutlined />, label: <Link to="/groups">{t('ui.shell.groups')}</Link> }]
       : []),
   ];
 
@@ -52,7 +54,7 @@ export function AppShell({ user, onLogout }: AppShellProps) {
               navigate('/');
             }}
           >
-            退出登录
+            {t('ui.shell.logout')}
           </Button>
         </Header>
         <Content className="app-content">

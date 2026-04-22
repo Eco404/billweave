@@ -1,10 +1,21 @@
 import dayjs from 'dayjs';
 
 import type { Expense, ExpensePayer, Ledger, LedgerMember, SettlementBatch } from '../api/types';
-import { formatCents, formatDate, parseApiDateTime } from '../app/format';
 import { filterExpensesByRelatedMember as filterRelatedExpenses } from '../app/expenseRelations';
+import { formatCents, formatDate, formatMemberFallback, parseApiDateTime } from '../app/format';
+import { getLocale, translate } from '../i18n';
 
-export const MOBILE_WEEKDAY_LABELS = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
+export function getMobileWeekdayLabels() {
+  return [
+    translate('ui.mobile.weekdays.sun'),
+    translate('ui.mobile.weekdays.mon'),
+    translate('ui.mobile.weekdays.tue'),
+    translate('ui.mobile.weekdays.wed'),
+    translate('ui.mobile.weekdays.thu'),
+    translate('ui.mobile.weekdays.fri'),
+    translate('ui.mobile.weekdays.sat'),
+  ];
+}
 
 export function canWriteLedger(role: Ledger['current_user_role']) {
   return role === 'editor' || role === 'manager';
@@ -38,13 +49,19 @@ export function fallbackPayers(expense: Expense): ExpensePayer[] {
 
 export function getExpensePayerText(expense: Expense, memberNameMap: Map<number, string>) {
   return fallbackPayers(expense)
-    .map((payer) => `${memberNameMap.get(payer.member_id) ?? `成员 ${payer.member_id}`} ${formatCents(payer.amount_cents)}`)
+    .map(
+      (payer) =>
+        `${memberNameMap.get(payer.member_id) ?? formatMemberFallback(payer.member_id)} ${formatCents(payer.amount_cents)}`,
+    )
     .join(' / ');
 }
 
 export function getExpenseDetailText(expense: Expense, memberNameMap: Map<number, string>) {
   return expense.shares
-    .map((share) => `${memberNameMap.get(share.member_id) ?? `成员 ${share.member_id}`} ${formatCents(share.amount_cents)}`)
+    .map(
+      (share) =>
+        `${memberNameMap.get(share.member_id) ?? formatMemberFallback(share.member_id)} ${formatCents(share.amount_cents)}`,
+    )
     .join(' / ');
 }
 
@@ -71,6 +88,13 @@ export interface MobileMonthGroup {
   expenses: Expense[];
 }
 
+function formatMonthGroupLabel(value: dayjs.Dayjs) {
+  return new Intl.DateTimeFormat(getLocale(), {
+    year: 'numeric',
+    month: getLocale() === 'zh-CN' ? 'long' : 'short',
+  }).format(value.toDate());
+}
+
 export function groupExpensesByMonth(expenses: Expense[]): MobileMonthGroup[] {
   const groups = new Map<string, MobileMonthGroup>();
 
@@ -81,7 +105,7 @@ export function groupExpensesByMonth(expenses: Expense[]): MobileMonthGroup[] {
       groups.get(key) ??
       ({
         key,
-        label: expenseDate.format('YYYY年M月'),
+        label: formatMonthGroupLabel(expenseDate),
         incomeCents: 0,
         expenseCents: 0,
         expenses: [],
@@ -109,7 +133,8 @@ export function getBatchExpenseRangeText(batch: SettlementBatch, expenseMap: Map
     .filter((expense): expense is Expense => Boolean(expense))
     .sort(
       (left, right) =>
-        (parseApiDateTime(left.expense_date)?.valueOf() ?? 0) - (parseApiDateTime(right.expense_date)?.valueOf() ?? 0),
+        (parseApiDateTime(left.expense_date)?.valueOf() ?? 0) -
+        (parseApiDateTime(right.expense_date)?.valueOf() ?? 0),
     );
 
   if (batchExpenses.length === 0) {

@@ -1,7 +1,8 @@
-from fastapi import HTTPException, status
+from fastapi import status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from backend.app.core.messages import raise_app_error
 from backend.app.models.enums import AccessRole
 from backend.app.models.ledger import Ledger, LedgerUserAccess
 from backend.app.models.user import User
@@ -16,7 +17,7 @@ ROLE_ORDER = {
 def get_ledger(db: Session, ledger_id: int) -> Ledger:
     ledger = db.get(Ledger, ledger_id)
     if not ledger:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Ledger not found.")
+        raise_app_error(status.HTTP_404_NOT_FOUND, "error.ledger.not_found")
     return ledger
 
 
@@ -28,7 +29,7 @@ def get_ledger_role(db: Session, user: User, ledger_id: int) -> AccessRole:
         )
     )
     if not access:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Ledger access denied.")
+        raise_app_error(status.HTTP_403_FORBIDDEN, "error.ledger.access_denied")
     return access.access_role
 
 
@@ -36,12 +37,12 @@ def require_ledger_role(db: Session, user: User, ledger_id: int, minimum_role: A
     get_ledger(db, ledger_id)
     actual_role = get_ledger_role(db, user, ledger_id)
     if ROLE_ORDER[actual_role] < ROLE_ORDER[minimum_role]:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Insufficient ledger permissions.")
+        raise_app_error(status.HTTP_403_FORBIDDEN, "error.ledger.insufficient_permissions")
     return actual_role
 
 
 def require_ledger_owner(db: Session, user: User, ledger_id: int) -> Ledger:
     ledger = get_ledger(db, ledger_id)
     if ledger.created_by_user_id != user.id:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only the ledger owner can delete this ledger.")
+        raise_app_error(status.HTTP_403_FORBIDDEN, "error.ledger.owner_required")
     return ledger

@@ -1,8 +1,9 @@
-from fastapi import APIRouter, File, HTTPException, UploadFile, status
+from fastapi import APIRouter, File, UploadFile
 from fastapi.responses import FileResponse
 
 from backend.app.api.deps import CurrentUser, DBSession
 from backend.app.api.serializers import serialize_attachment, serialize_attachment_upload, serialize_receipt_job
+from backend.app.core.messages import build_message, raise_app_error
 from backend.app.models.enums import AccessRole
 from backend.app.schemas.receipt import AttachmentDeleteResponse, AttachmentRead, AttachmentUploadResponse, ReceiptJobRead
 from backend.app.services.access_service import require_ledger_role
@@ -46,7 +47,7 @@ def get_attachment_file(ledger_id: int, attachment_id: int, db: DBSession, curre
     attachment = get_attachment(db, ledger_id, attachment_id)
     file_path = absolute_storage_path(attachment.file_path)
     if not file_path.exists():
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="票据文件不存在。")
+        raise_app_error(404, "error.receipt.file_missing")
     return FileResponse(
         file_path,
         filename=attachment.file_name,
@@ -61,4 +62,4 @@ def remove_attachment(ledger_id: int, attachment_id: int, db: DBSession, current
     attachment = get_attachment(db, ledger_id, attachment_id)
     assert_attachment_write_permission(db, attachment, actor_user_id=current_user.id, actor_role=actual_role)
     delete_attachment(db, ledger_id, attachment_id)
-    return AttachmentDeleteResponse(message="票据已删除。")
+    return AttachmentDeleteResponse(message=build_message("message.receipt.deleted"))

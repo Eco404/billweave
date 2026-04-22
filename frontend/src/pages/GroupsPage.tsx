@@ -5,6 +5,7 @@ import { Button, Card, Collapse, Modal, Result, Table, Tag, Typography } from 'a
 import { api } from '../api/client';
 import { formatPermissionGroup } from '../app/format';
 import { UserEditModal } from '../components/UserEditModal';
+import { useI18n } from '../i18n';
 import type { CurrentUser, PermissionGroup, PermissionGroupSummary, User } from '../api/types';
 
 interface GroupsPageProps {
@@ -23,6 +24,7 @@ function permissionGroupColor(permissionGroup: PermissionGroup) {
 
 export function GroupsPage({ user }: GroupsPageProps) {
   const [editingUser, setEditingUser] = useState<User | null>(null);
+  const { t, translateMessage } = useI18n();
 
   const groupsQuery = useQuery({
     queryKey: ['permission-groups'],
@@ -37,8 +39,10 @@ export function GroupsPage({ user }: GroupsPageProps) {
         label: (
           <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
             <Tag color={permissionGroupColor(group.code)}>{formatPermissionGroup(group.code)}</Tag>
-            <Typography.Text type="secondary">{group.description || '-'}</Typography.Text>
-            <Typography.Text type="secondary">{group.members.length} 人</Typography.Text>
+            <Typography.Text type="secondary">
+              {group.description ? translateMessage(group.description) : t('ui.common.none')}
+            </Typography.Text>
+            <Typography.Text type="secondary">{t('ui.common.member_count', { count: group.members.length })}</Typography.Text>
           </div>
         ),
         forceRender: true,
@@ -51,20 +55,20 @@ export function GroupsPage({ user }: GroupsPageProps) {
               dataSource={group.members}
               columns={[
                 {
-                  title: '用户名',
+                  title: t('ui.groups.username'),
                   dataIndex: 'username',
                 },
                 {
-                  title: '邮箱',
-                  render: (_, record: PermissionGroupSummary['members'][number]) => record.email || '-',
+                  title: t('ui.groups.email'),
+                  render: (_, record: PermissionGroupSummary['members'][number]) => record.email || t('ui.common.none'),
                 },
                 {
-                  title: '状态',
+                  title: t('ui.groups.status'),
                   render: (_, record: PermissionGroupSummary['members'][number]) =>
-                    record.is_active ? '已启用' : '已停用',
+                    record.is_active ? t('ui.common.status_active') : t('ui.common.status_inactive'),
                 },
                 {
-                  title: '操作',
+                  title: t('ui.groups.actions'),
                   render: (_, record: PermissionGroupSummary['members'][number]) =>
                     record.permission_group === 'superadmin' ? null : (
                       <Button
@@ -78,41 +82,41 @@ export function GroupsPage({ user }: GroupsPageProps) {
                           })
                         }
                       >
-                        编辑
+                        {t('ui.groups.edit_user')}
                       </Button>
                     ),
                 },
               ]}
             />
           ) : (
-            <Typography.Text type="secondary">当前没有成员</Typography.Text>
+            <Typography.Text type="secondary">{t('ui.groups.no_members')}</Typography.Text>
           ),
       })),
-    [groupsQuery.data],
+    [groupsQuery.data, t, translateMessage],
   );
 
   if (user.permission_group !== 'superadmin') {
-    return <Result status="403" title="仅 superadmin 可访问权限组管理" />;
+    return <Result status="403" title={t('ui.groups.forbidden')} />;
   }
 
   return (
     <div className="stack">
       <Card className="page-card">
         <Typography.Title level={3} style={{ margin: 0 }}>
-          权限组
+          {t('ui.groups.title')}
         </Typography.Title>
         <Typography.Paragraph type="secondary" style={{ marginBottom: 0 }}>
-          平台权限组固定为 superadmin、admin、user。点击展开后可查看成员列表，并复用用户管理中的编辑功能。
+          {t('ui.groups.description')}
         </Typography.Paragraph>
       </Card>
 
-      <Card className="page-card" title="权限组列表">
+      <Card className="page-card" title={t('ui.groups.list_title')}>
         <Collapse items={collapseItems} />
       </Card>
 
       <Modal
         open={Boolean(editingUser)}
-        title="编辑用户"
+        title={t('ui.groups.edit_user')}
         footer={null}
         onCancel={() => setEditingUser(null)}
         wrapClassName="billweave-modal"

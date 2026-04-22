@@ -7,7 +7,7 @@ from sqlalchemy import Boolean, DateTime, Enum, ForeignKey, String, Text, Unique
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from backend.app.core.database import Base
-from backend.app.models.enums import PermissionGroup
+from backend.app.models.enums import LocaleCode, PermissionGroup
 
 if TYPE_CHECKING:
     from backend.app.models.ledger import LedgerUserAccess, LedgerUserPreference
@@ -21,6 +21,11 @@ class User(Base):
     email: Mapped[str | None] = mapped_column(String(255), unique=True, index=True, nullable=True)
     password_hash: Mapped[str] = mapped_column(Text)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    locale: Mapped[LocaleCode] = mapped_column(
+        Enum(LocaleCode, native_enum=False),
+        default=LocaleCode.ZH_CN,
+        nullable=False,
+    )
     permission_group: Mapped[PermissionGroup] = mapped_column(
         Enum(PermissionGroup, native_enum=False),
         default=PermissionGroup.USER,

@@ -423,6 +423,10 @@ body::before {
   text-align: left;
 }
 
+.mobile-ledger-manage-members-header {
+  padding: 0;
+}
+
 .mobile-section-toggle {
   padding: 0;
   border: 0;

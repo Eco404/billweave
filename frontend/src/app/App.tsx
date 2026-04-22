@@ -1,6 +1,7 @@
 import { Result } from 'antd';
 import { Navigate, Route, Routes } from 'react-router-dom';
 
+import { useI18n } from '../i18n';
 import { AppShell } from '../layouts/AppShell';
 import { AccountSettingsPage } from '../pages/AccountSettingsPage';
 import { GroupsPage } from '../pages/GroupsPage';
@@ -11,6 +12,8 @@ import { UsersPage } from '../pages/UsersPage';
 import { SessionBootstrap } from './SessionBootstrap';
 
 export default function App() {
+  const { t } = useI18n();
+
   return (
     <SessionBootstrap>
       {({ user, onLogout }) => (
@@ -25,7 +28,7 @@ export default function App() {
             <Route path="/settings" element={<AccountSettingsPage user={user} />} />
             <Route path="/users" element={<UsersPage user={user} />} />
             <Route path="/groups" element={<GroupsPage user={user} />} />
-            <Route path="*" element={<Result status="404" title="页面不存在" />} />
+            <Route path="*" element={<Result status="404" title={t('ui.app.not_found')} />} />
           </Route>
         </Routes>
       )}

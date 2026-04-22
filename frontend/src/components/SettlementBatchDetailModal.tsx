@@ -4,8 +4,15 @@ import { Alert, Button, Modal, Table, Typography } from 'antd';
 
 import { filterExpensesByRelatedMember } from '../app/expenseRelations';
 import { api } from '../api/client';
-import { formatCents, formatDateTime, parseApiDateTime } from '../app/format';
+import {
+  formatCents,
+  formatDateTime,
+  formatMemberFallback,
+  formatSettlementBatchStatus,
+  parseApiDateTime,
+} from '../app/format';
 import type { Expense, LedgerMember, SettlementBatch, SettlementPreview } from '../api/types';
+import { useI18n } from '../i18n';
 import { BalanceTag } from './BalanceTag';
 import { ExpenseDetailModal } from './ExpenseDetailModal';
 import { RelatedExpensesModal } from './RelatedExpensesModal';
@@ -21,11 +28,11 @@ interface SettlementBatchDetailModalProps {
 
 function payerText(expense: Expense, memberNameMap: Map<number, string>) {
   if (expense.payers.length === 0) {
-    return memberNameMap.get(expense.payer_member_id) ?? `成员 ${expense.payer_member_id}`;
+    return memberNameMap.get(expense.payer_member_id) ?? formatMemberFallback(expense.payer_member_id);
   }
 
   return expense.payers
-    .map((payer) => `${memberNameMap.get(payer.member_id) ?? `成员 ${payer.member_id}`} ${formatCents(payer.amount_cents)}`)
+    .map((payer) => `${memberNameMap.get(payer.member_id) ?? formatMemberFallback(payer.member_id)} ${formatCents(payer.amount_cents)}`)
     .join(' / ');
 }
 
@@ -48,6 +55,7 @@ export function SettlementBatchDetailModal({
   members,
   onClose,
 }: SettlementBatchDetailModalProps) {
+  const { t } = useI18n();
   const [detailExpense, setDetailExpense] = useState<Expense | null>(null);
   const [relatedMember, setRelatedMember] = useState<{ id: number; name: string } | null>(null);
 
@@ -87,7 +95,7 @@ export function SettlementBatchDetailModal({
     <>
       <Modal
         open={open}
-        title="结算明细"
+        title={t('ui.settlement.detail_title')}
         onCancel={onClose}
         width={1080}
         wrapClassName="billweave-modal"
@@ -97,7 +105,10 @@ export function SettlementBatchDetailModal({
         <div className="stack">
           {batch ? (
             <Typography.Text type="secondary">
-              状态：{batch.status}，账单数：{batch.expense_ids.length}
+              {t('ui.settlement.batch_summary', {
+                status: formatSettlementBatchStatus(batch.status),
+                count: batch.expense_ids.length,
+              })}
             </Typography.Text>
           ) : null}
 
@@ -108,29 +119,29 @@ export function SettlementBatchDetailModal({
               size="small"
               dataSource={batchExpenses}
               scroll={{ y: 320 }}
-              locale={{ emptyText: '未找到该批次关联账单' }}
+              locale={{ emptyText: t('ui.settlement.batch_expenses_empty') }}
               columns={[
                 {
-                  title: '金额',
+                  title: t('ui.common.amount'),
                   render: (_, record) => `${formatCents(record.total_amount_cents)} ${record.currency}`,
                 },
                 {
-                  title: '日期',
+                  title: t('ui.common.date'),
                   render: (_, record) => formatDateTime(record.expense_date),
                 },
                 {
-                  title: '付款人',
+                  title: t('ui.common.payer'),
                   render: (_, record) => <Typography.Text>{payerText(record, memberNameMap)}</Typography.Text>,
                 },
                 {
-                  title: '备注',
-                  render: (_, record) => record.note || '-',
+                  title: t('ui.common.note'),
+                  render: (_, record) => record.note || t('ui.common.none'),
                 },
                 {
-                  title: '操作',
+                  title: t('ui.common.actions'),
                   render: (_, record) => (
                     <Button type="link" onClick={() => setDetailExpense(record)}>
-                      明细
+                      {t('ui.common.details')}
                     </Button>
                   ),
                 },
@@ -139,7 +150,7 @@ export function SettlementBatchDetailModal({
           </div>
 
           {detailQuery.isError ? (
-            <Alert type="error" message={detailQuery.error instanceof Error ? detailQuery.error.message : '加载失败'} />
+            <Alert type="error" message={detailQuery.error instanceof Error ? detailQuery.error.message : t('ui.common.loading_failed')} />
           ) : null}
 
           {detailQuery.data ? (
@@ -154,10 +165,10 @@ export function SettlementBatchDetailModal({
                   style: { cursor: 'pointer' },
                 })}
                 columns={[
-                  { title: '成员', dataIndex: 'member_name' },
-                  { title: '已付款', render: (_, record) => formatCents(record.paid_total_cents) },
-                  { title: '应承担', render: (_, record) => formatCents(record.owed_total_cents) },
-                  { title: '余额', render: (_, record) => <BalanceTag balanceCents={record.balance_cents} /> },
+                  { title: t('ui.common.member'), dataIndex: 'member_name' },
+                  { title: t('ui.common.paid'), render: (_, record) => formatCents(record.paid_total_cents) },
+                  { title: t('ui.common.owed'), render: (_, record) => formatCents(record.owed_total_cents) },
+                  { title: t('ui.common.balance'), render: (_, record) => <BalanceTag balanceCents={record.balance_cents} /> },
                 ]}
               />
               <Table
@@ -165,20 +176,18 @@ export function SettlementBatchDetailModal({
                 pagination={false}
                 size="small"
                 dataSource={detailQuery.data.transfers}
-                locale={{ emptyText: '该批次范围内无需转账' }}
+                locale={{ emptyText: t('ui.settlement.no_transfer_needed') }}
                 columns={[
                   {
-                    title: '付款成员',
-                    render: (_, record) =>
-                      memberNameMap.get(record.from_member_id) ?? `成员 ${record.from_member_id}`,
+                    title: t('ui.settlement.transfer_from'),
+                    render: (_, record) => memberNameMap.get(record.from_member_id) ?? formatMemberFallback(record.from_member_id),
                   },
                   {
-                    title: '收款成员',
-                    render: (_, record) =>
-                      memberNameMap.get(record.to_member_id) ?? `成员 ${record.to_member_id}`,
+                    title: t('ui.settlement.transfer_to'),
+                    render: (_, record) => memberNameMap.get(record.to_member_id) ?? formatMemberFallback(record.to_member_id),
                   },
                   {
-                    title: '金额',
+                    title: t('ui.common.amount'),
                     render: (_, record) => formatCents(record.amount_cents),
                   },
                 ]}

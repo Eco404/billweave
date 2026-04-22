@@ -1,3 +1,6 @@
+import type { MessageDescriptor } from './types';
+import { translateMessage } from '../i18n';
+
 export class ApiError extends Error {
   status: number;
   payload: unknown;
@@ -10,6 +13,26 @@ export class ApiError extends Error {
 }
 
 const API_BASE = '/api';
+
+function isMessageDescriptor(value: unknown): value is MessageDescriptor {
+  return Boolean(
+    value &&
+      typeof value === 'object' &&
+      'code' in value &&
+      typeof (value as { code: unknown }).code === 'string',
+  );
+}
+
+export function describeApiMessage(
+  value: MessageDescriptor | string | null | undefined,
+  fallbackMessage?: string,
+): string {
+  const translated = translateMessage(value);
+  if (translated) {
+    return translated;
+  }
+  return fallbackMessage ?? '';
+}
 
 async function parseResponse(response: Response): Promise<unknown> {
   const contentType = response.headers.get('content-type') ?? '';
@@ -28,9 +51,18 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   if (!response.ok) {
     const detail =
       typeof payload === 'object' && payload && 'detail' in payload
-        ? String((payload as { detail: unknown }).detail)
-        : response.statusText;
-    throw new ApiError(detail, response.status, payload);
+        ? (payload as { detail: unknown }).detail
+        : null;
+
+    if (isMessageDescriptor(detail)) {
+      throw new ApiError(translateMessage(detail), response.status, payload);
+    }
+
+    if (typeof detail === 'string') {
+      throw new ApiError(describeApiMessage(detail, detail), response.status, payload);
+    }
+
+    throw new ApiError(response.statusText || 'Request failed', response.status, payload);
   }
   return payload as T;
 }

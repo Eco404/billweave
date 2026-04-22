@@ -6,6 +6,7 @@ import { useParams } from 'react-router-dom';
 import { api } from '../../api/client';
 import type { LedgerMember, UserOption } from '../../api/types';
 import { formatUserLabel } from '../../app/format';
+import { useI18n } from '../../i18n';
 import { MobilePage } from '../components/MobilePage';
 import { useMobileBack } from '../navigation';
 
@@ -16,6 +17,7 @@ interface MemberFormValues {
 }
 
 export function MobileMemberFormPage() {
+  const { t } = useI18n();
   const { ledgerId, memberId } = useParams();
   const queryClient = useQueryClient();
   const [form] = Form.useForm<MemberFormValues>();
@@ -62,33 +64,33 @@ export function MobileMemberFormPage() {
       return api.post<LedgerMember>(`/ledgers/${ledgerId}/members`, payload);
     },
     onSuccess: async () => {
-      message.success(isEditing ? '成员已更新' : '成员已创建');
+      message.success(isEditing ? t('ui.members.update_success') : t('ui.members.create_success'));
       await queryClient.invalidateQueries({ queryKey: ['members', ledgerId] });
       await queryClient.invalidateQueries({ queryKey: ['balances', ledgerId] });
       goBackToManage();
     },
     onError: (error) => {
-      message.error(error instanceof Error ? error.message : '保存成员失败');
+      message.error(error instanceof Error ? error.message : t('ui.mobile_member_form.save_failed'));
     },
   });
 
   const deleteMutation = useMutation({
-    mutationFn: () => api.delete<{ message: string }>(`/ledgers/${ledgerId}/members/${memberId}`),
+    mutationFn: () => api.delete(`/ledgers/${ledgerId}/members/${memberId}`),
     onSuccess: async () => {
-      message.success('成员已删除');
+      message.success(t('message.ledger.member.deleted'));
       await queryClient.invalidateQueries({ queryKey: ['members', ledgerId] });
       await queryClient.invalidateQueries({ queryKey: ['balances', ledgerId] });
       goBackToManage();
     },
     onError: (error) => {
-      message.error(error instanceof Error ? error.message : '删除成员失败');
+      message.error(error instanceof Error ? error.message : t('ui.members.delete_failed'));
       setDeleteArmed(false);
     },
   });
 
   return (
     <MobilePage
-      title={isEditing ? '编辑成员' : '新增成员'}
+      title={isEditing ? t('ui.members.edit_title') : t('ui.members.create_title')}
       leftMode="back"
       stickyFooter={
         isEditing ? (
@@ -106,42 +108,42 @@ export function MobileMemberFormPage() {
                 setDeleteArmed(true);
               }}
             >
-              {deleteArmed ? '再次确认删除成员' : '删除成员'}
+              {deleteArmed ? t('ui.mobile_member_form.confirm_delete_twice') : t('ui.mobile_member_form.delete_action')}
             </Button>
             {deleteArmed ? (
               <Button block onClick={() => setDeleteArmed(false)}>
-                取消
+                {t('ui.common.cancel')}
               </Button>
             ) : (
               <Button type="primary" block loading={saveMutation.isPending} onClick={() => form.submit()}>
-                保存修改
+                {t('ui.common.save_changes')}
               </Button>
             )}
           </div>
         ) : (
           <Button type="primary" block loading={saveMutation.isPending} onClick={() => form.submit()}>
-            创建成员
+            {t('ui.members.add')}
           </Button>
         )
       }
     >
       {userOptionsQuery.isLoading || (isEditing && memberQuery.isLoading) ? (
         <div className="mobile-surface-card mobile-panel">
-          <Typography.Text type="secondary">正在加载成员信息...</Typography.Text>
+          <Typography.Text type="secondary">{t('ui.mobile_member_form.loading')}</Typography.Text>
         </div>
       ) : (
         <Form form={form} layout="vertical" onFinish={(values) => saveMutation.mutate(values)} className="mobile-stack">
           <section className="mobile-surface-card mobile-panel mobile-stack compact">
-            <div className="mobile-card-title">成员信息</div>
+            <div className="mobile-card-title">{t('ui.mobile_member_form.info_title')}</div>
             <Form.Item
-              label="成员名称"
+              label={t('ui.members.name')}
               name="name"
-              rules={[{ required: true, message: '请输入成员名称' }]}
+              rules={[{ required: true, message: t('ui.members.name_required') }]}
               style={{ marginBottom: 0 }}
             >
               <Input size="large" />
             </Form.Item>
-            <Form.Item label="关联系统用户" name="linked_user_id" style={{ marginBottom: 0 }}>
+            <Form.Item label={t('ui.members.linked_user')} name="linked_user_id" style={{ marginBottom: 0 }}>
               <Select
                 allowClear
                 options={(userOptionsQuery.data ?? []).map((user) => ({
@@ -150,7 +152,7 @@ export function MobileMemberFormPage() {
                 }))}
               />
             </Form.Item>
-            <Form.Item label="启用" name="is_active" valuePropName="checked" style={{ marginBottom: 0 }}>
+            <Form.Item label={t('ui.members.enabled')} name="is_active" valuePropName="checked" style={{ marginBottom: 0 }}>
               <Switch />
             </Form.Item>
           </section>

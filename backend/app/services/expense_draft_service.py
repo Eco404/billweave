@@ -3,10 +3,11 @@ from __future__ import annotations
 from datetime import timedelta
 from typing import Any
 
-from fastapi import HTTPException, status
+from fastapi import status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from backend.app.core.messages import raise_app_error
 from backend.app.core.security import utcnow
 from backend.app.models.attachment import Attachment, ReceiptParseJob
 from backend.app.models.expense_draft import ExpenseDraft
@@ -44,33 +45,21 @@ def _validate_references(
     if attachment_id is not None:
         attachment = db.get(Attachment, attachment_id)
         if not attachment or attachment.ledger_id != ledger_id:
-            raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                detail="草稿票据不属于当前账本。",
-            )
+            raise_app_error(status.HTTP_422_UNPROCESSABLE_ENTITY, "error.expense_draft.attachment_invalid_for_ledger")
         if attachment.expense_id is not None:
-            raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                detail="该票据已经绑定到正式账单。",
-            )
+            raise_app_error(status.HTTP_422_UNPROCESSABLE_ENTITY, "error.expense_draft.attachment_already_bound")
 
     if receipt_parse_job_id is not None:
         receipt_job = db.get(ReceiptParseJob, receipt_parse_job_id)
         if not receipt_job or receipt_job.ledger_id != ledger_id:
-            raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                detail="草稿解析任务不属于当前账本。",
-            )
+            raise_app_error(status.HTTP_422_UNPROCESSABLE_ENTITY, "error.expense_draft.job_invalid_for_ledger")
 
     if receipt_job is not None and attachment is None:
         attachment = db.get(Attachment, receipt_job.attachment_id)
         attachment_id = receipt_job.attachment_id
 
     if attachment is not None and receipt_job is not None and receipt_job.attachment_id != attachment.id:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail="草稿票据与解析结果不匹配。",
-        )
+        raise_app_error(status.HTTP_422_UNPROCESSABLE_ENTITY, "error.expense_draft.job_attachment_mismatch")
 
     return attachment_id, receipt_parse_job_id
 
@@ -86,11 +75,9 @@ def list_expense_drafts(db: Session, ledger_id: int) -> list[ExpenseDraft]:
 
 
 def get_expense_draft(db: Session, ledger_id: int, draft_id: int) -> ExpenseDraft:
-    draft = db.scalar(
-        select(ExpenseDraft).where(ExpenseDraft.ledger_id == ledger_id, ExpenseDraft.id == draft_id)
-    )
+    draft = db.scalar(select(ExpenseDraft).where(ExpenseDraft.ledger_id == ledger_id, ExpenseDraft.id == draft_id))
     if not draft:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="账单草稿不存在。")
+        raise_app_error(status.HTTP_404_NOT_FOUND, "error.expense_draft.not_found")
     return draft
 
 
@@ -225,9 +212,7 @@ def clear_attachment_from_drafts(db: Session, ledger_id: int, attachment_id: int
 def delete_expense_draft_if_exists(db: Session, ledger_id: int, draft_id: int | None) -> None:
     if draft_id is None:
         return
-    draft = db.scalar(
-        select(ExpenseDraft).where(ExpenseDraft.ledger_id == ledger_id, ExpenseDraft.id == draft_id)
-    )
+    draft = db.scalar(select(ExpenseDraft).where(ExpenseDraft.ledger_id == ledger_id, ExpenseDraft.id == draft_id))
     if draft is None:
         return
     db.delete(draft)

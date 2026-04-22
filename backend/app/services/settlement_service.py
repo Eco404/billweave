@@ -1,9 +1,12 @@
+from __future__ import annotations
+
 from datetime import date, timedelta
 
-from fastapi import HTTPException, status
+from fastapi import status
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 
+from backend.app.core.messages import raise_app_error
 from backend.app.core.security import utcnow
 from backend.app.models.enums import SettlementBatchStatus, SettlementCycle, SettlementMode, TransferStatus
 from backend.app.models.expense import Expense
@@ -28,9 +31,10 @@ def _resolve_preview_expenses(
     available_by_id = {expense.id: expense for expense in available_expenses}
     missing_ids = [expense_id for expense_id in selected_expense_ids if expense_id not in available_by_id]
     if missing_ids:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT if stale_as_conflict else status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail=f"Selected expenses are unavailable for settlement: {missing_ids}",
+        raise_app_error(
+            status.HTTP_409_CONFLICT if stale_as_conflict else status.HTTP_422_UNPROCESSABLE_ENTITY,
+            "error.settlement.expense_selection_unavailable",
+            expense_ids=",".join(str(expense_id) for expense_id in missing_ids),
         )
     return [available_by_id[expense_id] for expense_id in selected_expense_ids]
 
@@ -65,7 +69,7 @@ def _load_batch_expenses(db: Session, ledger_id: int, batch_id: int) -> tuple[Se
         .where(SettlementBatch.id == batch_id, SettlementBatch.ledger_id == ledger_id)
     )
     if not batch:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Settlement batch not found.")
+        raise_app_error(status.HTTP_404_NOT_FOUND, "error.settlement.batch.not_found")
     expense_ids = [link.expense_id for link in batch.expenses]
     if not expense_ids:
         return batch, []
@@ -94,7 +98,7 @@ def confirm_settlement(db: Session, ledger_id: int, created_by_user_id: int, pay
             )
         )
         if not batch:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Draft batch not found.")
+            raise_app_error(status.HTTP_404_NOT_FOUND, "error.settlement.draft_batch.not_found")
         expenses = [
             db.scalar(
                 select(Expense)
@@ -105,10 +109,10 @@ def confirm_settlement(db: Session, ledger_id: int, created_by_user_id: int, pay
         ]
         expenses = [expense for expense in expenses if expense is not None]
         if not expenses:
-            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Draft batch has no expenses to confirm.")
+            raise_app_error(status.HTTP_422_UNPROCESSABLE_ENTITY, "error.settlement.draft_batch.empty")
         computed_scope_hash = build_scope_hash(expenses)
         if computed_scope_hash != payload.scope_hash:
-            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Settlement preview is stale.")
+            raise_app_error(status.HTTP_409_CONFLICT, "error.settlement.preview_stale")
         preview = preview_from_expenses(db, ledger_id, expenses)
         _populate_batch(batch, expenses, preview["transfers"])
         batch.status = SettlementBatchStatus.CONFIRMED
@@ -121,10 +125,10 @@ def confirm_settlement(db: Session, ledger_id: int, created_by_user_id: int, pay
 
     expenses = _resolve_preview_expenses(db, ledger_id, payload.expense_ids, stale_as_conflict=True)
     if not expenses:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="No unsettled expenses available for settlement.")
+        raise_app_error(status.HTTP_422_UNPROCESSABLE_ENTITY, "error.settlement.no_unsettled_expenses")
     computed_scope_hash = build_scope_hash(expenses)
     if computed_scope_hash != payload.scope_hash:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Settlement preview is stale.")
+        raise_app_error(status.HTTP_409_CONFLICT, "error.settlement.preview_stale")
     preview = preview_from_expenses(db, ledger_id, expenses)
     now = utcnow()
     batch = SettlementBatch(
@@ -162,7 +166,7 @@ def get_settlement_batch(db: Session, ledger_id: int, batch_id: int) -> Settleme
         .where(SettlementBatch.id == batch_id, SettlementBatch.ledger_id == ledger_id)
     )
     if not batch:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Settlement batch not found.")
+        raise_app_error(status.HTTP_404_NOT_FOUND, "error.settlement.batch.not_found")
     return batch
 
 
@@ -175,7 +179,7 @@ def preview_settlement_batch_detail(db: Session, ledger_id: int, batch_id: int) 
 def cancel_settlement_batch(db: Session, ledger_id: int, batch_id: int) -> SettlementBatch:
     batch = get_settlement_batch(db, ledger_id, batch_id)
     if batch.status == SettlementBatchStatus.CANCELLED:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Settlement batch is already cancelled.")
+        raise_app_error(status.HTTP_409_CONFLICT, "error.settlement.batch.already_cancelled")
     batch.status = SettlementBatchStatus.CANCELLED
     db.commit()
     return get_settlement_batch(db, ledger_id, batch_id)
@@ -234,7 +238,7 @@ def generate_due_draft_batches(db: Session, today: date | None = None) -> int:
             scope_hash=preview["scope_hash"],
             created_by_user_id=None,
             created_at=utcnow(),
-            note="Auto-generated scheduled settlement draft.",
+            note=None,
         )
         db.add(batch)
         db.flush()

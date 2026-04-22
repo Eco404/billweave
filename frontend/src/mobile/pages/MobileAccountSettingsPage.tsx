@@ -1,9 +1,11 @@
+import { useMemo } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Alert, Button, Form, Input, Tag, Typography, message } from 'antd';
+import { Button, Form, Input, Select, Tag, Typography, message } from 'antd';
 
-import { api } from '../../api/client';
+import { api, describeApiMessage } from '../../api/client';
+import type { ApiMessageResponse, CurrentUser } from '../../api/types';
 import { formatPermissionGroup } from '../../app/format';
-import type { CurrentUser } from '../../api/types';
+import { getSupportedLocales, setLocale, useI18n } from '../../i18n';
 import { MobilePage } from '../components/MobilePage';
 
 interface MobileAccountSettingsPageProps {
@@ -13,6 +15,7 @@ interface MobileAccountSettingsPageProps {
 interface AccountSettingsValues {
   username: string;
   email?: string;
+  locale: CurrentUser['locale'];
   current_password?: string;
   new_password?: string;
   confirm_new_password?: string;
@@ -22,22 +25,34 @@ export function MobileAccountSettingsPage({ user }: MobileAccountSettingsPagePro
   const queryClient = useQueryClient();
   const [profileForm] = Form.useForm<AccountSettingsValues>();
   const [passwordForm] = Form.useForm<AccountSettingsValues>();
+  const { t } = useI18n();
+
+  const localeOptions = useMemo(
+    () =>
+      getSupportedLocales().map((locale) => ({
+        value: locale,
+        label: locale === 'zh-CN' ? t('ui.locale.zh_cn') : t('ui.locale.en_us'),
+      })),
+    [t],
+  );
 
   const profileMutation = useMutation({
     mutationFn: (values: AccountSettingsValues) =>
       api.patch<CurrentUser>('/auth/me', {
         username: values.username.trim(),
         email: values.email?.trim() || null,
+        locale: values.locale,
       }),
     onSuccess: async (updatedUser) => {
-      message.success('账号信息已更新');
+      setLocale(updatedUser.locale);
+      message.success(t('ui.settings.profile_updated'));
       queryClient.setQueryData(['session'], updatedUser);
       await queryClient.invalidateQueries({ queryKey: ['session'] });
       await queryClient.invalidateQueries({ queryKey: ['users'] });
       await queryClient.invalidateQueries({ queryKey: ['user-options'] });
     },
     onError: (error) => {
-      message.error(error instanceof Error ? error.message : '更新账号信息失败');
+      message.error(error instanceof Error ? error.message : t('ui.settings.profile_update_failed'));
     },
   });
 
@@ -48,31 +63,31 @@ export function MobileAccountSettingsPage({ user }: MobileAccountSettingsPagePro
         new_password: values.new_password,
       }),
     onSuccess: async (updatedUser) => {
-      message.success('密码已更新');
+      message.success(t('ui.settings.password_updated'));
       passwordForm.resetFields();
       queryClient.setQueryData(['session'], updatedUser);
       await queryClient.invalidateQueries({ queryKey: ['session'] });
     },
     onError: (error) => {
-      message.error(error instanceof Error ? error.message : '修改密码失败');
+      message.error(error instanceof Error ? error.message : t('ui.settings.password_update_failed'));
     },
   });
 
   const logoutOtherSessionsMutation = useMutation({
-    mutationFn: () => api.post<{ message: string }>('/auth/logout-other-sessions'),
+    mutationFn: () => api.post<ApiMessageResponse>('/auth/logout-other-sessions'),
     onSuccess: (result) => {
-      message.success(result.message || '已登出其他设备');
+      message.success(describeApiMessage(result.message));
     },
     onError: (error) => {
-      message.error(error instanceof Error ? error.message : '登出其他设备失败');
+      message.error(error instanceof Error ? error.message : t('ui.settings.logout_other_sessions_failed'));
     },
   });
 
   return (
-    <MobilePage title="账号设置" leftMode="back" backFallback="/mobile/ledgers">
+    <MobilePage title={t('ui.settings.title')} leftMode="back" backFallback="/mobile/ledgers">
       <div className="mobile-stack">
         <section className="mobile-surface-card mobile-panel mobile-stack compact">
-          <div className="mobile-card-title">当前账号</div>
+          <div className="mobile-card-title">{t('ui.settings.current_account')}</div>
           <Typography.Text>{user.username}</Typography.Text>
           {user.email ? <Typography.Text type="secondary">{user.email}</Typography.Text> : null}
           <div>
@@ -85,17 +100,22 @@ export function MobileAccountSettingsPage({ user }: MobileAccountSettingsPagePro
         <Form
           form={profileForm}
           layout="vertical"
-          initialValues={{ username: user.username, email: user.email ?? undefined }}
+          initialValues={{ username: user.username, email: user.email ?? undefined, locale: user.locale }}
           onFinish={(values) => profileMutation.mutate(values)}
           className="mobile-stack"
         >
           <section className="mobile-surface-card mobile-panel mobile-stack compact">
-            <div className="mobile-card-title">基本信息</div>
-            <Form.Item label="用户名" name="username" rules={[{ required: true, message: '请输入用户名' }]} style={{ marginBottom: 0 }}>
+            <div className="mobile-card-title">{t('ui.settings.basic_info')}</div>
+            <Form.Item
+              label={t('ui.auth.username')}
+              name="username"
+              rules={[{ required: true, message: t('ui.validation.username_required') }]}
+              style={{ marginBottom: 0 }}
+            >
               <Input size="large" />
             </Form.Item>
             <Form.Item
-              label="邮箱"
+              label={t('ui.settings.email')}
               name="email"
               rules={[
                 {
@@ -105,55 +125,58 @@ export function MobileAccountSettingsPage({ user }: MobileAccountSettingsPagePro
                     }
                     const valid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(value));
                     if (!valid) {
-                      throw new Error('邮箱格式不正确');
+                      throw new Error(t('ui.validation.email_invalid'));
                     }
                   },
                 },
               ]}
               style={{ marginBottom: 0 }}
             >
-              <Input size="large" placeholder="可留空" />
+              <Input size="large" placeholder={t('ui.settings.email_optional')} />
+            </Form.Item>
+            <Form.Item label={t('ui.locale.label')} name="locale" style={{ marginBottom: 0 }}>
+              <Select size="large" options={localeOptions} />
             </Form.Item>
             <Button type="primary" block loading={profileMutation.isPending} onClick={() => profileForm.submit()}>
-              保存账号信息
+              {t('ui.settings.save_profile')}
             </Button>
           </section>
         </Form>
 
         <Form form={passwordForm} layout="vertical" onFinish={(values) => passwordMutation.mutate(values)} className="mobile-stack">
           <section className="mobile-surface-card mobile-panel mobile-stack compact">
-            <div className="mobile-card-title">修改密码</div>
+            <div className="mobile-card-title">{t('ui.settings.change_password')}</div>
             <Form.Item
-              label="当前密码"
+              label={t('ui.settings.current_password')}
               name="current_password"
-              rules={[{ required: true, message: '请输入当前密码' }]}
+              rules={[{ required: true, message: t('ui.validation.current_password_required') }]}
               style={{ marginBottom: 0 }}
             >
               <Input.Password size="large" />
             </Form.Item>
             <Form.Item
-              label="新密码"
+              label={t('ui.settings.new_password')}
               name="new_password"
               rules={[
-                { required: true, message: '请输入新密码' },
-                { min: 8, message: '密码至少 8 位' },
+                { required: true, message: t('ui.validation.new_password_required') },
+                { min: 8, message: t('ui.validation.password_too_short', { min: 8 }) },
               ]}
               style={{ marginBottom: 0 }}
             >
               <Input.Password size="large" />
             </Form.Item>
             <Form.Item
-              label="再次输入新密码"
+              label={t('ui.settings.confirm_new_password')}
               name="confirm_new_password"
               dependencies={['new_password']}
               rules={[
-                { required: true, message: '请再次输入新密码' },
+                { required: true, message: t('ui.validation.confirm_password_required') },
                 ({ getFieldValue }) => ({
                   validator(_, value) {
                     if (!value || getFieldValue('new_password') === value) {
                       return Promise.resolve();
                     }
-                    return Promise.reject(new Error('两次输入的新密码不一致'));
+                    return Promise.reject(new Error(t('ui.validation.password_mismatch')));
                   },
                 }),
               ]}
@@ -162,15 +185,15 @@ export function MobileAccountSettingsPage({ user }: MobileAccountSettingsPagePro
               <Input.Password size="large" />
             </Form.Item>
             <Button type="primary" block loading={passwordMutation.isPending} onClick={() => passwordForm.submit()}>
-              更新密码
+              {t('ui.settings.save_password')}
             </Button>
           </section>
         </Form>
 
         <section className="mobile-surface-card mobile-panel mobile-stack compact">
-          <div className="mobile-card-title">设备会话</div>
+          <div className="mobile-card-title">{t('ui.settings.sessions')}</div>
           <Button block loading={logoutOtherSessionsMutation.isPending} onClick={() => logoutOtherSessionsMutation.mutate()}>
-            登出其他设备
+            {t('ui.settings.logout_other_sessions')}
           </Button>
         </section>
       </div>

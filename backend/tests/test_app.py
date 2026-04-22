@@ -376,6 +376,37 @@ def test_ledger_member_can_only_be_deleted_without_related_records(client):
 
     delete_bob = client.delete(f"/api/ledgers/{ledger['id']}/members/{bob['id']}")
     assert delete_bob.status_code == 200, delete_bob.text
+    assert delete_bob.json() == {
+        "message": {
+            "code": "message.ledger.member.deleted",
+            "params": {},
+        }
+    }
+    members_after_delete = client.get(f"/api/ledgers/{ledger['id']}/members")
+    assert members_after_delete.status_code == 200, members_after_delete.text
+    assert [member["name"] for member in members_after_delete.json()] == ["Alice"]
+
+    charlie = create_member(client, ledger["id"], "Charlie")
+
+    expense_response = create_expense(
+        client,
+        ledger["id"],
+        alice["id"],
+        [
+            {"member_id": alice["id"], "amount_cents": 500},
+            {"member_id": charlie["id"], "amount_cents": 200},
+        ],
+        note="Alice expense",
+    )
+    assert expense_response.status_code == 200, expense_response.text
+
+    delete_alice = client.delete(f"/api/ledgers/{ledger['id']}/members/{alice['id']}")
+    assert delete_alice.status_code == 409, delete_alice.text
+    assert delete_alice.json()["detail"] == {
+        "code": "error.ledger.member.has_related_expenses",
+        "params": {},
+    }
+    return
     assert delete_bob.json() == {"message": "成员已删除。"}
 
     members_after_delete = client.get(f"/api/ledgers/{ledger['id']}/members")
@@ -398,6 +429,11 @@ def test_ledger_member_can_only_be_deleted_without_related_records(client):
 
     delete_alice = client.delete(f"/api/ledgers/{ledger['id']}/members/{alice['id']}")
     assert delete_alice.status_code == 409, delete_alice.text
+    assert delete_alice.json()["detail"] == {
+        "code": "error.ledger.member.has_related_expenses",
+        "params": {},
+    }
+    return
     assert delete_alice.json()["detail"] == "该成员已有相关账目，无法删除。"
 
 
@@ -614,6 +650,11 @@ def test_receipt_upload_rejects_unsupported_file_types(client):
     )
 
     assert response.status_code == 422, response.text
+    assert response.json()["detail"] == {
+        "code": "error.receipt.upload.unsupported_file_type",
+        "params": {},
+    }
+    return
     assert response.json()["detail"] == "仅支持上传 PDF 或图片类型的票据文件。"
 
 

@@ -4,7 +4,9 @@ import { Alert, Button, Empty, Form, Input, Select, Switch, Tag, Typography, mes
 import { useParams } from 'react-router-dom';
 
 import { api } from '../../api/client';
+import { formatPermissionGroup } from '../../app/format';
 import type { CurrentUser, PermissionGroup, User, UserManagedLedger } from '../../api/types';
+import { useI18n } from '../../i18n';
 import { MobilePage } from '../components/MobilePage';
 import { useMobileBack } from '../navigation';
 
@@ -21,6 +23,7 @@ interface UserFormValues {
 }
 
 export function MobileUserFormPage({ user }: MobileUserFormPageProps) {
+  const { t } = useI18n();
   const { userId } = useParams();
   const isEditing = Boolean(userId);
   const canManageUsers = user.permission_group === 'superadmin' || user.permission_group === 'admin';
@@ -74,47 +77,52 @@ export function MobileUserFormPage({ user }: MobileUserFormPageProps) {
       });
     },
     onSuccess: async () => {
-      message.success(isEditing ? '用户已更新' : '用户已创建');
+      message.success(isEditing ? t('ui.users.update_success') : t('ui.users.create_success'));
       await queryClient.invalidateQueries({ queryKey: ['users'] });
       await queryClient.invalidateQueries({ queryKey: ['user-options'] });
       await queryClient.invalidateQueries({ queryKey: ['permission-groups'] });
       goBackAfterSave();
     },
     onError: (error) => {
-      message.error(error instanceof Error ? error.message : isEditing ? '更新用户失败' : '创建用户失败');
+      message.error(error instanceof Error ? error.message : isEditing ? t('ui.users.update_failed') : t('ui.users.create_failed'));
     },
   });
 
   return (
     <MobilePage
-      title={isEditing ? '编辑用户' : '创建用户'}
+      title={isEditing ? t('ui.users.edit_title') : t('ui.users.create_title')}
       leftMode="back"
       backFallback="/mobile/users"
       stickyFooter={
         canManageUsers ? (
           <Button type="primary" block loading={saveMutation.isPending} onClick={() => form.submit()}>
-            {isEditing ? '保存用户' : '创建用户'}
+            {isEditing ? t('ui.mobile_user_form.save_action') : t('ui.users.create')}
           </Button>
         ) : null
       }
     >
       {!canManageUsers ? (
         <section className="mobile-surface-card mobile-panel">
-          <Alert type="error" message="仅 superadmin 或 admin 可以创建或编辑用户。" />
+          <Alert type="error" message={t('ui.mobile_user_form.forbidden')} />
         </section>
       ) : userQuery.isLoading ? (
         <section className="mobile-surface-card mobile-panel">
-          <Typography.Text type="secondary">正在加载用户信息...</Typography.Text>
+          <Typography.Text type="secondary">{t('ui.mobile_user_form.loading')}</Typography.Text>
         </section>
       ) : (
         <Form form={form} layout="vertical" onFinish={(values) => saveMutation.mutate(values)} className="mobile-stack">
           <section className="mobile-surface-card mobile-panel mobile-stack compact">
-            <div className="mobile-card-title">用户信息</div>
-            <Form.Item label="用户名" name="username" rules={[{ required: true, message: '请输入用户名' }]} style={{ marginBottom: 0 }}>
+            <div className="mobile-card-title">{t('ui.mobile_user_form.info_title')}</div>
+            <Form.Item
+              label={t('ui.users.username')}
+              name="username"
+              rules={[{ required: true, message: t('ui.validation.username_required') }]}
+              style={{ marginBottom: 0 }}
+            >
               <Input size="large" />
             </Form.Item>
             <Form.Item
-              label="邮箱"
+              label={t('ui.users.email')}
               name="email"
               rules={[
                 {
@@ -123,42 +131,47 @@ export function MobileUserFormPage({ user }: MobileUserFormPageProps) {
                       return;
                     }
                     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(value))) {
-                      throw new Error('邮箱格式不正确');
+                      throw new Error(t('ui.validation.email_invalid'));
                     }
                   },
                 },
               ]}
               style={{ marginBottom: 0 }}
             >
-              <Input size="large" placeholder="可留空" />
+              <Input size="large" placeholder={t('ui.settings.email_optional')} />
             </Form.Item>
             <Form.Item
-              label={isEditing ? '新密码' : '密码'}
+              label={isEditing ? t('ui.users.new_password') : t('ui.auth.password')}
               name="password"
               rules={
                 isEditing
-                  ? [{ min: 8, message: '密码至少 8 位' }]
+                  ? [{ min: 8, message: t('ui.validation.password_too_short', { min: 8 }) }]
                   : [
-                      { required: true, message: '请输入密码' },
-                      { min: 8, message: '密码至少 8 位' },
+                      { required: true, message: t('ui.validation.password_required') },
+                      { min: 8, message: t('ui.validation.password_too_short', { min: 8 }) },
                     ]
               }
               style={{ marginBottom: 0 }}
             >
-              <Input.Password size="large" placeholder={isEditing ? '留空则不修改密码' : undefined} />
+              <Input.Password size="large" placeholder={isEditing ? t('ui.users.new_password_placeholder') : undefined} />
             </Form.Item>
             {canAssignAdmin ? (
-              <Form.Item label="权限组" name="permission_group" rules={[{ required: true, message: '请选择权限组' }]} style={{ marginBottom: 0 }}>
+              <Form.Item
+                label={t('ui.users.permission_group')}
+                name="permission_group"
+                rules={[{ required: true, message: t('ui.users.permission_group_required') }]}
+                style={{ marginBottom: 0 }}
+              >
                 <Select
                   options={[
-                    { value: 'admin', label: 'admin' },
-                    { value: 'user', label: 'user' },
+                    { value: 'admin', label: formatPermissionGroup('admin') },
+                    { value: 'user', label: formatPermissionGroup('user') },
                   ]}
                 />
               </Form.Item>
             ) : null}
             {isEditing ? (
-              <Form.Item label="启用" name="is_active" valuePropName="checked" style={{ marginBottom: 0 }}>
+              <Form.Item label={t('ui.users.enabled')} name="is_active" valuePropName="checked" style={{ marginBottom: 0 }}>
                 <Switch />
               </Form.Item>
             ) : null}
@@ -166,11 +179,11 @@ export function MobileUserFormPage({ user }: MobileUserFormPageProps) {
 
           {isEditing ? (
             <section className="mobile-surface-card mobile-panel mobile-stack compact">
-              <div className="mobile-card-title">创建的账本</div>
+              <div className="mobile-card-title">{t('ui.users.managed_ledgers')}</div>
               {userLedgersQuery.isLoading ? (
-                <Typography.Text type="secondary">正在加载账本列表...</Typography.Text>
+                <Typography.Text type="secondary">{t('ui.mobile_user_form.ledger_loading')}</Typography.Text>
               ) : (userLedgersQuery.data ?? []).length === 0 ? (
-                <Empty description="当前没有创建的账本" image={Empty.PRESENTED_IMAGE_SIMPLE} />
+                <Empty description={t('ui.users.no_managed_ledgers')} image={Empty.PRESENTED_IMAGE_SIMPLE} />
               ) : (
                 <div className="mobile-stack compact">
                   {(userLedgersQuery.data ?? []).map((ledger) => (
@@ -180,7 +193,7 @@ export function MobileUserFormPage({ user }: MobileUserFormPageProps) {
                           <div className="mobile-simple-row-title">{ledger.ledger_name}</div>
                           <div className="mobile-simple-row-caption">{ledger.currency}</div>
                         </div>
-                        <Tag color="gold">拥有者</Tag>
+                        <Tag color="gold">{t('ui.users.owner')}</Tag>
                       </div>
                     </div>
                   ))}

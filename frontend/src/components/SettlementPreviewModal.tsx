@@ -4,7 +4,14 @@ import { Alert, Button, Modal, Popconfirm, Space, Table, Tag, Typography, messag
 
 import type { Expense, LedgerMember, SettlementBatch, SettlementPreview } from '../api/types';
 import { filterExpensesByRelatedMember } from '../app/expenseRelations';
-import { formatCents, formatDateTime, parseApiDateTime } from '../app/format';
+import {
+  formatCents,
+  formatDateTime,
+  formatMemberFallback,
+  parseApiDateTime,
+} from '../app/format';
+import { describeApiMessage } from '../api/client';
+import { useI18n } from '../i18n';
 import { BalanceTag } from './BalanceTag';
 import { ExpenseDetailModal } from './ExpenseDetailModal';
 import { RelatedExpensesModal } from './RelatedExpensesModal';
@@ -33,11 +40,11 @@ function sortExpensesNewestFirst(expenses: Expense[]) {
 
 function payerText(expense: Expense, memberNameMap: Map<number, string>) {
   if (expense.payers.length === 0) {
-    return memberNameMap.get(expense.payer_member_id) ?? `成员 ${expense.payer_member_id}`;
+    return memberNameMap.get(expense.payer_member_id) ?? formatMemberFallback(expense.payer_member_id);
   }
 
   return expense.payers
-    .map((payer) => `${memberNameMap.get(payer.member_id) ?? `成员 ${payer.member_id}`} ${formatCents(payer.amount_cents)}`)
+    .map((payer) => `${memberNameMap.get(payer.member_id) ?? formatMemberFallback(payer.member_id)} ${formatCents(payer.amount_cents)}`)
     .join(' / ');
 }
 
@@ -51,6 +58,7 @@ export function SettlementPreviewModal({
   onClose,
   onConfirmed,
 }: SettlementPreviewModalProps) {
+  const { t } = useI18n();
   const [selectedExpenseIds, setSelectedExpenseIds] = useState<number[]>([]);
   const [detailExpense, setDetailExpense] = useState<Expense | null>(null);
   const [relatedMember, setRelatedMember] = useState<{ id: number; name: string } | null>(null);
@@ -78,7 +86,9 @@ export function SettlementPreviewModal({
       });
       const payload = await response.json();
       if (!response.ok) {
-        throw new Error(typeof payload?.detail === 'string' ? payload.detail : '结算预览失败');
+        const detail =
+          payload && typeof payload === 'object' && 'detail' in payload ? (payload as { detail: unknown }).detail : null;
+        throw new Error(describeApiMessage(detail as never, t('ui.settlement.preview_failed')));
       }
       return payload as SettlementPreview;
     },
@@ -124,19 +134,21 @@ export function SettlementPreviewModal({
       });
       const payload = await response.json();
       if (!response.ok) {
-        throw new Error(typeof payload?.detail === 'string' ? payload.detail : '确认结算失败');
+        const detail =
+          payload && typeof payload === 'object' && 'detail' in payload ? (payload as { detail: unknown }).detail : null;
+        throw new Error(describeApiMessage(detail as never, t('ui.settlement.confirm_failed')));
       }
       return payload as SettlementBatch;
     },
     onSuccess: async () => {
-      message.success('结算已确认');
+      message.success(t('ui.settlement.confirm_success'));
       await onConfirmed();
       setDetailExpense(null);
       setRelatedMember(null);
       onClose();
     },
     onError: (error) => {
-      message.error(error instanceof Error ? error.message : '确认结算失败');
+      message.error(error instanceof Error ? error.message : t('ui.settlement.confirm_failed'));
     },
   });
 
@@ -166,8 +178,8 @@ export function SettlementPreviewModal({
     if (!previewQuery.isError) {
       return;
     }
-    message.error(previewQuery.error instanceof Error ? previewQuery.error.message : '结算预览失败');
-  }, [previewQuery.error, previewQuery.errorUpdatedAt, previewQuery.isError]);
+    message.error(previewQuery.error instanceof Error ? previewQuery.error.message : t('ui.settlement.preview_failed'));
+  }, [previewQuery.error, previewQuery.errorUpdatedAt, previewQuery.isError, t]);
 
   const confirmDisabled =
     !canConfirm || !preview || selectedExpenseIds.length === 0 || isPreviewStale || previewQuery.isFetching;
@@ -182,7 +194,7 @@ export function SettlementPreviewModal({
     <>
       <Modal
         open={open}
-        title="结算预览"
+        title={t('ui.settlement.preview_title')}
         onCancel={onClose}
         width={1080}
         wrapClassName="billweave-modal"
@@ -191,13 +203,15 @@ export function SettlementPreviewModal({
       >
         <div className="stack">
           {unsettledExpenses.length === 0 ? (
-            <Alert type="info" message="当前没有可结算的账单。" />
+            <Alert type="info" message={t('ui.settlement.no_unsettled_expenses')} />
           ) : (
             <>
               <Space wrap className="workspace-actions">
-                <Button onClick={() => setSelectedExpenseIds(unsettledExpenses.map((expense) => expense.id))}>全选</Button>
-                <Button onClick={() => setSelectedExpenseIds([])}>清空选择</Button>
-                <Tag color="cyan">{`已选 ${selectedExpenseIds.length} 笔`}</Tag>
+                <Button onClick={() => setSelectedExpenseIds(unsettledExpenses.map((expense) => expense.id))}>
+                  {t('ui.common.select_all')}
+                </Button>
+                <Button onClick={() => setSelectedExpenseIds([])}>{t('ui.common.clear_selection')}</Button>
+                <Tag color="cyan">{t('ui.settlement.selected_count', { count: selectedExpenseIds.length })}</Tag>
               </Space>
 
               <div className="settlement-expense-table">
@@ -213,26 +227,26 @@ export function SettlementPreviewModal({
                   }}
                   columns={[
                     {
-                      title: '金额',
+                      title: t('ui.common.amount'),
                       render: (_, record) => `${formatCents(record.total_amount_cents)} ${record.currency}`,
                     },
                     {
-                      title: '日期',
+                      title: t('ui.common.date'),
                       render: (_, record) => formatDateTime(record.expense_date),
                     },
                     {
-                      title: '付款人',
+                      title: t('ui.common.payer'),
                       render: (_, record) => <Typography.Text>{payerText(record, memberNameMap)}</Typography.Text>,
                     },
                     {
-                      title: '备注',
-                      render: (_, record) => record.note || '-',
+                      title: t('ui.common.note'),
+                      render: (_, record) => record.note || t('ui.common.none'),
                     },
                     {
-                      title: '操作',
+                      title: t('ui.common.actions'),
                       render: (_, record) => (
                         <Button type="link" onClick={() => setDetailExpense(record)}>
-                          明细
+                          {t('ui.common.details')}
                         </Button>
                       ),
                     },
@@ -240,9 +254,11 @@ export function SettlementPreviewModal({
                 />
               </div>
 
-              {selectedExpenseIds.length === 0 ? <Alert type="warning" message="请至少选择一笔账单后再生成预览。" /> : null}
+              {selectedExpenseIds.length === 0 ? (
+                <Alert type="warning" message={t('ui.settlement.select_at_least_one_expense')} />
+              ) : null}
               {selectedExpenseIds.length > 0 && previewQuery.isFetching && !preview ? (
-                <Alert type="info" message="正在更新结算预览..." />
+                <Alert type="info" message={t('ui.settlement.updating_preview')} />
               ) : null}
 
               {preview ? (
@@ -265,10 +281,10 @@ export function SettlementPreviewModal({
                       style: { cursor: 'pointer' },
                     })}
                     columns={[
-                      { title: '成员', dataIndex: 'member_name' },
-                      { title: '已付款', render: (_, record) => formatCents(record.paid_total_cents) },
-                      { title: '应承担', render: (_, record) => formatCents(record.owed_total_cents) },
-                      { title: '余额', render: (_, record) => <BalanceTag balanceCents={record.balance_cents} /> },
+                      { title: t('ui.common.member'), dataIndex: 'member_name' },
+                      { title: t('ui.common.paid'), render: (_, record) => formatCents(record.paid_total_cents) },
+                      { title: t('ui.common.owed'), render: (_, record) => formatCents(record.owed_total_cents) },
+                      { title: t('ui.common.balance'), render: (_, record) => <BalanceTag balanceCents={record.balance_cents} /> },
                     ]}
                   />
                   <Table
@@ -276,18 +292,18 @@ export function SettlementPreviewModal({
                     pagination={false}
                     size="small"
                     dataSource={preview.transfers}
-                    locale={{ emptyText: '本次范围内无需转账' }}
+                    locale={{ emptyText: t('ui.settlement.no_transfer_needed') }}
                     columns={[
                       {
-                        title: '付款成员',
-                        render: (_, record) => memberNameMap.get(record.from_member_id) ?? `成员 ${record.from_member_id}`,
+                        title: t('ui.settlement.transfer_from'),
+                        render: (_, record) => memberNameMap.get(record.from_member_id) ?? formatMemberFallback(record.from_member_id),
                       },
                       {
-                        title: '收款成员',
-                        render: (_, record) => memberNameMap.get(record.to_member_id) ?? `成员 ${record.to_member_id}`,
+                        title: t('ui.settlement.transfer_to'),
+                        render: (_, record) => memberNameMap.get(record.to_member_id) ?? formatMemberFallback(record.to_member_id),
                       },
                       {
-                        title: '金额',
+                        title: t('ui.common.amount'),
                         render: (_, record) => formatCents(record.amount_cents),
                       },
                     ]}
@@ -299,10 +315,10 @@ export function SettlementPreviewModal({
                 {canConfirm ? (
                   <Popconfirm
                     open={confirmOpen}
-                    title="确认执行这次结算？"
-                    description="确认后，选中的账单会被锁定为已结算。"
-                    okText="确认结算"
-                    cancelText="取消"
+                    title={t('ui.settlement.confirm_title')}
+                    description={t('ui.settlement.confirm_description')}
+                    okText={t('ui.settlement.confirm_action')}
+                    cancelText={t('ui.common.cancel')}
                     disabled={confirmDisabled}
                     okButtonProps={{ disabled: confirmDisabled, loading: confirmMutation.isPending }}
                     onOpenChange={(nextOpen) => setConfirmOpen(confirmDisabled ? false : nextOpen)}
@@ -310,11 +326,11 @@ export function SettlementPreviewModal({
                     onConfirm={() => confirmMutation.mutate()}
                   >
                     <Button type="primary" disabled={confirmDisabled} loading={confirmMutation.isPending}>
-                      确认结算
+                      {t('ui.settlement.confirm_action')}
                     </Button>
                   </Popconfirm>
                 ) : null}
-                <Button onClick={onClose}>取消</Button>
+                <Button onClick={onClose}>{t('ui.common.cancel')}</Button>
               </Space>
             </>
           )}

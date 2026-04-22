@@ -5,10 +5,12 @@ import { useParams } from 'react-router-dom';
 import { api } from '../../api/client';
 import type { Expense } from '../../api/types';
 import { formatCents, formatDateTime } from '../../app/format';
+import { useI18n } from '../../i18n';
 import { MobilePage } from '../components/MobilePage';
 import { useMobileNavigate } from '../navigation';
 
 export function MobileDeleteExpensePage() {
+  const { t } = useI18n();
   const { ledgerId, expenseId } = useParams();
   const navigate = useMobileNavigate();
   const queryClient = useQueryClient();
@@ -20,9 +22,9 @@ export function MobileDeleteExpensePage() {
   });
 
   const deleteMutation = useMutation({
-    mutationFn: () => api.delete<{ message: string }>(`/ledgers/${ledgerId}/expenses/${expenseId}`),
+    mutationFn: () => api.delete(`/ledgers/${ledgerId}/expenses/${expenseId}`),
     onSuccess: async () => {
-      message.success('账单已删除');
+      message.success(t('message.expense.deleted'));
       await queryClient.invalidateQueries({ queryKey: ['expenses', ledgerId] });
       await queryClient.invalidateQueries({ queryKey: ['expenses-page', ledgerId] });
       await queryClient.invalidateQueries({ queryKey: ['balances', ledgerId] });
@@ -32,7 +34,7 @@ export function MobileDeleteExpensePage() {
       navigate(`/mobile/ledgers/${ledgerId}`, { replace: true });
     },
     onError: (error) => {
-      message.error(error instanceof Error ? error.message : '删除账单失败');
+      message.error(error instanceof Error ? error.message : t('ui.ledger_view.delete_failed'));
     },
   });
 
@@ -40,22 +42,20 @@ export function MobileDeleteExpensePage() {
 
   return (
     <MobilePage
-      title="删除账单"
+      title={t('ui.mobile_delete_expense.title')}
       leftMode="back"
       backFallback={ledgerId ? `/mobile/ledgers/${ledgerId}` : '/mobile/ledgers'}
       stickyFooter={
         <Button type="primary" danger block loading={deleteMutation.isPending} onClick={() => deleteMutation.mutate()}>
-          确认删除
+          {t('ui.ledgers.delete_confirm_action')}
         </Button>
       }
     >
       <div className="mobile-stack">
         <section className="mobile-surface-card mobile-panel">
           <div className="mobile-warning-block">
-            <div className="mobile-card-title">删除后无法恢复</div>
-            <Typography.Text type="secondary">
-              删除账单时，会一并清理这笔账单绑定的票据文件。请确认这就是你要删除的记录。
-            </Typography.Text>
+            <div className="mobile-card-title">{t('ui.mobile_delete_expense.warning_title')}</div>
+            <Typography.Text type="secondary">{t('ui.mobile_delete_expense.warning_description')}</Typography.Text>
           </div>
         </section>
 
@@ -64,7 +64,7 @@ export function MobileDeleteExpensePage() {
             <div className="mobile-kv-list">
               <div className="mobile-kv-row">
                 <div>
-                  <div className="mobile-kv-title">日期时间</div>
+                  <div className="mobile-kv-title">{t('ui.common.datetime')}</div>
                   <div className="mobile-kv-caption">{formatDateTime(expense.expense_date)}</div>
                 </div>
                 <div className="mobile-kv-value">
@@ -72,8 +72,8 @@ export function MobileDeleteExpensePage() {
                 </div>
               </div>
               <div className="mobile-kv-row">
-                <div className="mobile-kv-title">备注</div>
-                <div className="mobile-kv-caption">{expense.note || '无备注'}</div>
+                <div className="mobile-kv-title">{t('ui.common.note')}</div>
+                <div className="mobile-kv-caption">{expense.note || t('ui.mobile_delete_expense.no_note')}</div>
               </div>
             </div>
           </section>

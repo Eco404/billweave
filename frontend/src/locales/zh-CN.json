@@ -1,0 +1,713 @@
+{
+  "ui": {
+    "app": {
+      "not_found": "页面不存在"
+    },
+    "common": {
+      "save": "保存",
+      "close": "关闭",
+      "delete": "删除",
+      "cancel": "取消",
+      "view": "查看",
+      "retry": "重试",
+      "search": "搜索",
+      "select_all": "全选",
+      "clear_selection": "清空选择",
+      "complete": "完成",
+      "none": "-",
+      "status_active": "启用",
+      "status_inactive": "停用",
+      "member_count": "{count} 名成员",
+      "actions": "操作",
+      "amount": "金额",
+      "balance": "余额",
+      "collapse": "收起",
+      "confirm": "确认",
+      "create": "创建",
+      "currency": "币种",
+      "date": "日期",
+      "datetime": "日期时间",
+      "details": "详情",
+      "edit": "编辑",
+      "expand": "展开",
+      "loading_failed": "加载失败",
+      "manage": "管理",
+      "member": "成员",
+      "member_fallback": "成员 {id}",
+      "mode": "模式",
+      "note": "备注",
+      "owed": "应承担",
+      "paid": "已支付",
+      "payer": "付款人",
+      "remove": "移除",
+      "role": "角色",
+      "save_changes": "保存修改",
+      "settings": "设置",
+      "status": "状态",
+      "view_receipt": "查看票据"
+    },
+    "locale": {
+      "label": "界面语言",
+      "updated": "语言已更新",
+      "zh_cn": "简体中文",
+      "en_us": "English"
+    },
+    "shell": {
+      "ledgers": "账本",
+      "ledger": "账单",
+      "settings": "账号设置",
+      "ledger_settings": "账本设置",
+      "users": "用户管理",
+      "groups": "权限组",
+      "logout": "退出登录"
+    },
+    "auth": {
+      "login_title": "登录 BillWeave",
+      "username": "用户名",
+      "password": "密码",
+      "remember_me": "保持登录",
+      "submit": "登录",
+      "success": "登录成功"
+    },
+    "setup": {
+      "title": "初始化 BillWeave",
+      "description": "首次使用前，请先创建超级管理员账号。",
+      "submit": "创建管理员",
+      "success": "超级管理员已创建"
+    },
+    "validation": {
+      "username_required": "请输入用户名",
+      "password_required": "请输入密码",
+      "current_password_required": "请输入当前密码",
+      "new_password_required": "请输入新密码",
+      "confirm_password_required": "请再次输入新密码",
+      "password_too_short": "密码至少需要 {min} 位",
+      "password_mismatch": "两次输入的新密码不一致",
+      "email_invalid": "邮箱格式不正确"
+    },
+    "settings": {
+      "title": "账号设置",
+      "current_account": "当前账号",
+      "current_role": "当前角色",
+      "basic_info": "基本信息",
+      "language": "语言",
+      "email": "邮箱",
+      "email_optional": "可留空",
+      "save_profile": "保存账号信息",
+      "profile_updated": "账号信息已更新",
+      "profile_update_failed": "更新账号信息失败",
+      "change_password": "修改密码",
+      "current_password": "当前密码",
+      "new_password": "新密码",
+      "confirm_new_password": "确认新密码",
+      "save_password": "更新密码",
+      "password_updated": "密码已更新",
+      "password_update_failed": "更新密码失败",
+      "sessions": "设备会话",
+      "logout_other_sessions": "退出其他设备",
+      "logout_other_sessions_failed": "退出其他设备失败"
+    },
+    "groups": {
+      "title": "权限组",
+      "description": "平台权限组固定为 superadmin、admin 和 user。展开后可以查看成员，并复用用户编辑能力。",
+      "list_title": "权限组列表",
+      "forbidden": "仅超级管理员可以访问权限组管理",
+      "username": "用户名",
+      "email": "邮箱",
+      "status": "状态",
+      "actions": "操作",
+      "edit_user": "编辑用户",
+      "no_members": "暂无成员"
+    },
+    "receipt": {
+      "manage_title": "票据管理",
+      "add": "添加票据",
+      "none_for_expense": "当前账单还没有绑定票据。",
+      "upload_success": "票据已上传",
+      "upload_failed": "票据上传失败",
+      "delete_success": "票据已删除",
+      "delete_failed": "票据删除失败",
+      "delete_confirm": "确定删除这张票据吗？",
+      "uploaded_at": "上传时间：{value}",
+      "parse_title": "票据解析",
+      "upload_first": "请先上传票据，再执行解析。",
+      "parse_success": "票据解析完成",
+      "parse_failed": "票据解析失败",
+      "parsing": "正在解析票据，请稍候...",
+      "selected_items": "已选项目",
+      "selected_total": "合计 {amount}",
+      "selection_hint": "先选择项目，再分配到分摊或公摊。",
+      "assign_direct": "分摊",
+      "assign_common": "公摊",
+      "select_member": "选择成员",
+      "select_common_members": "选择公摊成员",
+      "create_direct": "新建分摊",
+      "create_common": "新建公摊",
+      "item_name_placeholder": "项目名称",
+      "total_candidate": "总额 {amount}",
+      "available_items": "未分配项目（{count}）",
+      "assigned_items": "已分配项目（{count}）",
+      "assigned_hint": "移除对应分摊或公摊后，这些项目会重新变为可选。",
+      "no_available_items": "当前没有可继续分配的项目",
+      "confidence": "置信度 {value}%",
+      "search_google": "搜索",
+      "rerun": "重新解析",
+      "need_member_for_direct": "请先为分摊选择成员",
+      "need_items": "请先选择至少一个项目",
+      "need_common_members": "请先选择公摊成员",
+      "zero_total_not_allowed": "所选项目金额合计不能为 0",
+      "direct_added": "已新增一条分摊",
+      "common_added": "已新增一条公摊"
+    },
+    "drafts": {
+      "cleanup_disabled": "已关闭",
+      "cleanup_soon": "即将清理",
+      "remaining_days_hours": "{days} 天 {hours} 小时",
+      "remaining_days": "{days} 天",
+      "remaining_hours_minutes": "{hours} 小时 {minutes} 分钟",
+      "remaining_hours": "{hours} 小时",
+      "remaining_minutes": "{minutes} 分钟"
+    },
+    "ledgers": {
+      "title": "账本",
+      "description": "创建账本、管理可见范围，并开始记账。",
+      "list_title": "可见账本",
+      "archived_title": "已归档账本",
+      "show_archived": "显示归档账本",
+      "archived_collapsed": "开启归档视图后可查看已归档账本。",
+      "create": "创建账本",
+      "create_title": "创建账本",
+      "create_success": "账本已创建",
+      "update_success": "账本已更新",
+      "settings_title": "账本设置",
+      "name": "账本名称",
+      "name_required": "请输入账本名称",
+      "currency_required": "请输入币种",
+      "currency_placeholder": "例如 CNY / USD / EUR",
+      "settlement_mode": "结算模式",
+      "settlement_mode_required": "请选择结算模式",
+      "settlement_mode_manual": "手动结算",
+      "settlement_mode_scheduled": "定时结算",
+      "settlement_mode_scheduled_weekly": "每周结算",
+      "settlement_mode_scheduled_monthly": "每月结算",
+      "settlement_cycle": "结算周期",
+      "settlement_cycle_required": "请选择结算周期",
+      "settlement_cycle_manual": "手动",
+      "settlement_cycle_weekly": "每周",
+      "settlement_cycle_monthly": "每月",
+      "weekly_settlement_day": "每周第几天",
+      "monthly_settlement_day": "每月第几天",
+      "settlement_day_required": "请填写结算日",
+      "auto_cleanup": "草稿自动清理",
+      "draft_expiry_hours": "草稿过期时长（小时）",
+      "draft_expiry_required": "请填写草稿过期时长",
+      "add_visible_user": "添加用户",
+      "visible_user_required": "请选择用户",
+      "access_role_required": "请选择角色",
+      "creator_fixed_manager": "创建者固定为可管理",
+      "manager_locked_note": "当前角色不能编辑该用户",
+      "entry": "记账",
+      "archive": "归档",
+      "unarchive": "取消归档",
+      "pin": "置顶",
+      "unpin": "取消置顶",
+      "pinned_tag": "置顶",
+      "empty_visible": "当前没有可用账本",
+      "empty_archived": "当前没有归档账本",
+      "my_access": "我的权限",
+      "not_found": "账本不存在",
+      "delete_title": "删除账本",
+      "delete_title_with_name": "删除账本：{name}",
+      "delete_warning": "这会永久删除账本及相关记录。",
+      "delete_input_label": "输入账本名称以确认删除",
+      "delete_name_mismatch": "输入的账本名称不匹配",
+      "delete_confirm_action": "删除账本",
+      "delete_confirm_title": "确定删除该账本吗？",
+      "delete_confirm_description": "此操作无法撤销。",
+      "delete_continue": "继续",
+      "delete_success": "账本已删除",
+      "delete_failed": "删除账本失败",
+      "access_role": {
+        "viewer": "仅查看",
+        "editor": "可编辑",
+        "manager": "可管理"
+      }
+    },
+    "ledger_manage": {
+      "description": "查看账本成员、余额和结算历史。",
+      "balances_title": "当前余额",
+      "settlements_title": "结算历史",
+      "settlement_time": "结算时间",
+      "time_range": "账单区间",
+      "expense_count": "账单数量",
+      "cancel_confirm_title": "确定取消本次结算吗？",
+      "cancel_confirm_description": "取消后会解锁本次结算包含的账单。",
+      "cancel_success": "结算已取消",
+      "cancel_failed": "取消结算失败"
+    },
+    "ledger_view": {
+      "description": "搜索账单、继续编辑草稿，并管理关联票据。",
+      "filters_title": "筛选条件",
+      "search_placeholder": "搜索付款人、分摊明细或备注",
+      "payer_member": "按付款成员筛选",
+      "consumer_member": "按消费成员筛选",
+      "locked_filter": {
+        "all": "全部状态",
+        "unlocked": "未结算",
+        "locked": "已结算"
+      },
+      "clear_filters": "清空筛选",
+      "total_count": "共 {count} 笔账单",
+      "drafts_title": "账单草稿（{count}）",
+      "draft_column": "草稿",
+      "updated_at": "更新时间",
+      "remaining_time": "剩余时间",
+      "continue_edit": "继续编辑",
+      "delete_confirm_title": "确定删除该账单吗？",
+      "delete_confirm_description": "此操作无法撤销。",
+      "delete_failed": "删除账单失败",
+      "draft_deleted": "草稿已删除",
+      "draft_delete_failed": "删除草稿失败",
+      "draft_title_fallback": "未命名草稿",
+      "draft_status": {
+        "parsed": "已解析",
+        "failed": "解析失败",
+        "processing": "解析中",
+        "not_parsed": "未解析",
+        "saved": "已保存草稿"
+      },
+      "expense_list_title": "账单列表",
+      "receipt_action": "票据",
+      "settled_tag": "已结清",
+      "settlement_action": "结算预览"
+    },
+    "expense_detail": {
+      "title": "账单详情",
+      "total_amount": "总金额",
+      "payer_mode_label": "付款模式",
+      "payment_info": "付款信息",
+      "attachments": "票据",
+      "attachments_loading": "正在加载票据...",
+      "attachments_load_failed": "加载票据失败",
+      "direct_shares": "分摊",
+      "no_direct_shares": "暂无分摊记录",
+      "common_shares": "公摊",
+      "no_common_shares": "暂无公摊记录",
+      "common_share_index": "公摊 {index}",
+      "no_common_participants": "暂无参与成员",
+      "payer_index": "付款人 {index}",
+      "weight": "权重：{weight}",
+      "no_note": "无备注",
+      "no_receipt": "无票据",
+      "payer_mode": {
+        "single": "单人付款",
+        "multi": "多付款人"
+      }
+    },
+    "expense_editor": {
+      "title_create": "记账",
+      "title_edit": "编辑账单",
+      "share_compute_failed": "分摊计算失败",
+      "select_date_time": "请选择日期时间",
+      "need_valid_share": "请至少填写一条有效分摊",
+      "need_at_least_one_payer": "请至少填写一位付款人",
+      "multi_payer_total_mismatch": "付款合计必须与自动汇总金额一致",
+      "need_payer_member": "请选择付款人",
+      "create_success": "账单已创建",
+      "update_success": "账单已更新",
+      "save_failed": "保存账单失败",
+      "draft_saved": "账单草稿已保存",
+      "draft_save_failed": "保存草稿失败",
+      "switch_to_multi": "切换为多付款人",
+      "switch_to_single": "切换为单人付款",
+      "payer_amount": "金额",
+      "add_payer": "添加付款人",
+      "note_placeholder": "可选，用于补充说明",
+      "quick_notes": "快捷备注",
+      "member_placeholder": "选择成员",
+      "amount_placeholder": "金额",
+      "add_direct_share": "添加分摊",
+      "common_total": "公摊总额",
+      "participants": "参与成员",
+      "participants_placeholder": "选择参与成员",
+      "weight_settings": "权重设置",
+      "summary_total": "自动汇总金额",
+      "payer_total": "付款合计：{amount}",
+      "delete_receipt_title": "删除票据？",
+      "delete_receipt_description": "删除后将从当前账单解绑该票据。",
+      "delete_receipt": "删除票据",
+      "upload_receipt": "上传票据",
+      "receipt_bound_message": "已绑定票据：{file_name}",
+      "receipt_bound_parsed": "已生成解析结果",
+      "receipt_bound_unparsed": "票据已绑定，但尚未解析",
+      "receipt_optional_hint": "票据是可选项，上传后可辅助自动分配。",
+      "save_draft": "保存草稿",
+      "create_action": "保存账单",
+      "update_action": "保存修改"
+    },
+    "members": {
+      "title": "成员",
+      "add": "添加成员",
+      "create_title": "创建成员",
+      "edit_title": "编辑成员",
+      "create_success": "成员已创建",
+      "update_success": "成员已更新",
+      "delete_failed": "删除成员失败",
+      "delete_confirm_title": "确定删除该成员吗？",
+      "delete_confirm_description": "此操作无法撤销。",
+      "name": "成员名称",
+      "name_required": "请输入成员名称",
+      "linked_user": "关联用户",
+      "no_linked_user": "未关联系统用户",
+      "enabled": "启用",
+      "status": "状态"
+    },
+    "mobile": {
+      "weekdays": {
+        "sun": "周日",
+        "mon": "周一",
+        "tue": "周二",
+        "wed": "周三",
+        "thu": "周四",
+        "fri": "周五",
+        "sat": "周六"
+      }
+    },
+    "mobile_delete_expense": {
+      "title": "删除账单",
+      "warning_title": "操作提示",
+      "warning_description": "删除后会同时移除账单和票据。",
+      "no_note": "无备注"
+    },
+    "mobile_delete_ledger": {
+      "warning_title": "操作提示",
+      "confirm_hint": "输入账本名称以确认删除。",
+      "input_placeholder": "请输入账本名称"
+    },
+    "mobile_expense_detail": {
+      "loading": "正在加载账单...",
+      "empty": "账单不存在",
+      "amount_label": "总金额",
+      "status_settled": "已结算",
+      "status_unsettled": "未结算",
+      "bound_receipts": "已绑定票据"
+    },
+    "mobile_expense_form": {
+      "loading": "正在加载记账页面...",
+      "no_permission": "当前权限不允许创建或编辑账单。",
+      "basic_info_title": "基础信息",
+      "payer_mode_single": "单人付款",
+      "payer_mode_multi": "多付款人",
+      "amount_placeholder": "支持负值",
+      "receipt_uploaded": "票据已上传，可以继续解析，也可以直接保存账单。",
+      "receipt_status_parsed": "已解析，可继续分配项目",
+      "receipt_status_failed": "解析失败，可重新解析",
+      "receipt_status_processing": "正在解析票据",
+      "receipt_status_bound": "已绑定票据"
+    },
+    "mobile_finance": {
+      "balance_title": "当前余额",
+      "balance_caption": "已付 {paid} / 应承担 {owed}",
+      "transfer_title": "转账建议",
+      "no_note": "无备注",
+      "no_shares": "无分摊条目"
+    },
+    "mobile_ledger_form": {
+      "manage_title": "账本管理",
+      "manage_loading": "正在加载账本管理信息...",
+      "settings_loading": "正在加载账本设置...",
+      "members_empty": "当前还没有成员。",
+      "balances_empty": "暂无余额数据。",
+      "settlement_batch_summary": "{count} 笔账单 / {mode}",
+      "settlements_empty": "还没有结算记录。",
+      "visible_users_title": "可见用户",
+      "auto_cleanup_enabled": "启用自动删除草稿"
+    },
+    "mobile_ledger_view": {
+      "loading": "正在加载账单...",
+      "load_failed": "账单加载失败，请稍后重试。",
+      "empty": "当前没有已保存账单",
+      "loading_more": "正在继续加载更多账单...",
+      "has_more": "已加载最新 {count} 条，继续下滑可加载更多",
+      "all_loaded": "已加载全部 {count} 条账单",
+      "tools_title": "账本操作",
+      "settings_caption": "修改账本信息、结算规则和可见用户",
+      "manage_caption": "查看成员、余额和结算历史",
+      "settlement_caption": "生成当前未结清账单的结算方案",
+      "remaining_time": "剩余 {value}"
+    },
+    "mobile_ledgers": {
+      "search_placeholder": "搜索账本",
+      "loading": "正在加载账本...",
+      "count": "{count} 个",
+      "quick_entry_picker_title": "选择快捷记账默认账本",
+      "quick_entry_default": "当前默认",
+      "quick_entry_empty": "当前没有可直接记账的账本。"
+    },
+    "mobile_member_form": {
+      "loading": "正在加载成员...",
+      "info_title": "成员信息",
+      "save_failed": "保存成员失败",
+      "delete_action": "删除成员",
+      "confirm_delete_twice": "再次点击确认删除"
+    },
+    "mobile_parsed_receipt": {
+      "title": "解析结果",
+      "loading": "正在加载解析结果...",
+      "empty": "没有可显示的解析结果",
+      "items_title": "解析项目",
+      "no_result": "暂无解析结果"
+    },
+    "mobile_receipt_parse": {
+      "loading": "正在加载票据解析页...",
+      "empty": "票据不存在"
+    },
+    "mobile_related_expenses": {
+      "loading": "正在加载相关账单...",
+      "list_title": "相关账单"
+    },
+    "mobile_settlement_detail": {
+      "loading": "正在加载结算详情...",
+      "empty": "结算批次不存在",
+      "info_title": "批次信息",
+      "confirmed_at": "确认时间",
+      "expense_range": "账单区间",
+      "expense_count": "{count} 笔账单",
+      "included_expenses": "包含账单",
+      "no_expenses": "当前批次没有账单",
+      "cancel_confirm_again": "再次点击确认取消"
+    },
+    "mobile_settlement_preview": {
+      "scope_title": "结算范围",
+      "expenses_title": "已选账单",
+      "expense_count": "{count}",
+      "confirm_again": "再次确认"
+    },
+    "mobile_user_form": {
+      "loading": "正在加载用户信息...",
+      "info_title": "用户信息",
+      "ledger_loading": "正在加载所管理账本...",
+      "save_action": "保存用户",
+      "forbidden": "当前权限不允许编辑该用户。"
+    },
+    "mobile_users": {
+      "loading": "正在加载用户...",
+      "empty": "当前没有用户",
+      "no_email": "无邮箱"
+    },
+    "related_expenses": {
+      "title": "相关账单",
+      "empty": "没有关联账单"
+    },
+    "settlement": {
+      "preview_title": "结算预览",
+      "preview_failed": "生成结算预览失败",
+      "confirm_title": "确认结算",
+      "confirm_action": "确认结算",
+      "confirm_description": "确认后将锁定所选账单，并生成转账记录。",
+      "confirm_success": "结算已确认",
+      "confirm_failed": "确认结算失败",
+      "cancel_action": "取消结算",
+      "selected_count": "已选 {count} 笔",
+      "select_at_least_one_expense": "请至少选择一笔账单",
+      "updating_preview": "正在更新结算预览...",
+      "no_unsettled_expenses": "当前没有可结算的未结算账单",
+      "no_transfer_needed": "当前无需转账",
+      "transfer_from": "转出方",
+      "transfer_to": "收款方",
+      "detail_title": "结算详情",
+      "batch_summary": "{status} / {count} 笔账单",
+      "batch_expenses_empty": "当前批次没有账单",
+      "mode": {
+        "manual": "手动结算",
+        "scheduled": "定时结算"
+      },
+      "status": {
+        "draft": "草稿",
+        "confirmed": "已确认",
+        "cancelled": "已取消"
+      }
+    },
+    "users": {
+      "list_title": "用户列表",
+      "create": "创建用户",
+      "create_title": "创建用户",
+      "edit_title": "编辑用户",
+      "create_success": "用户已创建",
+      "create_failed": "创建用户失败",
+      "update_success": "用户已更新",
+      "update_failed": "更新用户失败",
+      "forbidden": "当前权限不允许管理用户",
+      "username": "用户名",
+      "email": "邮箱",
+      "enabled": "启用",
+      "status": "状态",
+      "permission_group": "权限组",
+      "permission_group_required": "请选择权限组",
+      "new_password": "新密码",
+      "new_password_placeholder": "留空则保持当前密码",
+      "managed_ledgers": "拥有的账本",
+      "no_managed_ledgers": "暂无账本",
+      "ledger_name": "账本",
+      "ledger_access": "权限",
+      "owner": "拥有者",
+      "shared": "共享",
+      "actions": "操作"
+    }
+  },
+  "permission_group": {
+    "superadmin": {
+      "label": "超级管理员",
+      "description": "拥有平台全部权限，包括所有用户、权限组和账本。"
+    },
+    "admin": {
+      "label": "管理员",
+      "description": "可以管理普通用户及其可见范围内的业务数据。"
+    },
+    "user": {
+      "label": "普通用户",
+      "description": "可以访问分配给自己的账本，并在账本权限范围内操作。"
+    }
+  },
+  "message": {
+    "auth": {
+      "logged_out": "已退出登录",
+      "other_sessions_revoked": "已退出 {count} 个其他会话"
+    },
+    "ledger": {
+      "deleted": "账本已删除",
+      "member": {
+        "deleted": "成员已删除"
+      }
+    },
+    "expense": {
+      "deleted": "账单已删除"
+    },
+    "expense_draft": {
+      "deleted": "账单草稿已删除"
+    },
+    "receipt": {
+      "deleted": "票据已删除"
+    },
+    "user": {
+      "removed_from_ledger": "已移除该用户的账本访问权限"
+    }
+  },
+  "warning": {
+    "receipt": {
+      "no_items": "未识别到可分配的条目",
+      "total_mismatch": "票据条目合计与总额不一致"
+    }
+  },
+  "error": {
+    "request": {
+      "forbidden": "你没有权限执行此操作",
+      "not_found": "请求的资源不存在",
+      "conflict": "请求与当前状态冲突",
+      "unprocessable_entity": "请求参数无效",
+      "bad_request": "请求无效",
+      "unexpected": "请求失败",
+      "validation": "表单校验失败，请检查输入内容。"
+    },
+    "setup": {
+      "already_initialized": "系统已完成初始化"
+    },
+    "auth": {
+      "invalid_credentials": "用户名或密码错误",
+      "account_inactive": "当前账号已停用",
+      "username_required": "用户名不能为空",
+      "username_exists": "用户名已存在",
+      "email_exists": "邮箱已存在",
+      "current_password_required": "请输入当前密码",
+      "current_password_incorrect": "当前密码不正确",
+      "password_too_short": "密码长度至少为 {min_length} 位",
+      "new_password_required": "请输入新密码",
+      "authentication_required": "请先登录",
+      "superadmin_required": "仅超级管理员可以执行此操作",
+      "admin_required": "仅管理员可以执行此操作"
+    },
+    "ledger": {
+      "not_found": "账本不存在",
+      "access_denied": "无权访问该账本",
+      "insufficient_permissions": "账本权限不足",
+      "owner_required": "仅账本拥有者可以执行此操作",
+      "scheduled_cycle_unsupported": "定时结算仅支持按周或按月",
+      "settlement_day_required": "定时结算必须设置结算日",
+      "weekly_settlement_day_invalid": "按周结算的结算日必须在 1 到 7 之间",
+      "monthly_settlement_day_invalid": "按月结算的结算日必须在 1 到 28 之间",
+      "visible_users_unknown": "可见用户列表中包含不存在的用户 ID：{user_ids}",
+      "manager_cannot_edit_self_access": "非拥有者的 manager 不能修改自己的账本访问权限",
+      "manager_cannot_edit_other_manager": "非拥有者的 manager 不能修改其他 manager 的访问权限",
+      "owner_required_for_manager_assignment": "仅账本拥有者可以授予 manager 权限",
+      "member": {
+        "not_found": "成员不存在",
+        "has_related_expenses": "该成员存在关联账单，无法删除",
+        "has_related_settlements": "该成员存在关联结算记录，无法删除"
+      }
+    },
+    "expense": {
+      "single_payer_member_required": "单付款人模式必须指定付款成员",
+      "multi_payer_entries_required": "多付款人模式必须填写付款明细",
+      "shares_required": "至少需要一条分摊记录",
+      "payer_total_mismatch": "付款合计必须与分摊合计一致",
+      "payer_member_required": "必须指定付款成员",
+      "payer_member_invalid": "付款成员必须属于当前账本",
+      "share_zero_not_allowed": "分摊金额不能为 0",
+      "share_member_invalid": "分摊成员必须属于当前账本",
+      "not_found": "账单不存在",
+      "editor_must_own": "编辑者只能修改自己创建的账单",
+      "locked": "已结算账单无法修改"
+    },
+    "expense_draft": {
+      "attachment_invalid_for_ledger": "草稿绑定的票据不属于当前账本",
+      "attachment_already_bound": "该票据已经绑定到正式账单",
+      "job_invalid_for_ledger": "草稿绑定的解析任务不属于当前账本",
+      "job_attachment_mismatch": "草稿票据与解析结果不匹配",
+      "not_found": "账单草稿不存在"
+    },
+    "receipt": {
+      "file_missing": "票据文件不存在",
+      "not_found": "票据不存在",
+      "editor_must_own_expense": "编辑者只能管理自己创建的账单票据",
+      "job_not_found": "票据解析任务不存在",
+      "job_not_done": "票据解析尚未完成",
+      "job_invalid_for_ledger": "票据解析任务不属于当前账本",
+      "attachment_invalid_for_ledger": "票据不属于当前账本",
+      "attachment_already_bound": "该票据已绑定到其他账单",
+      "job_attachment_mismatch": "所选票据与解析结果不匹配",
+      "parse_failed": "票据解析失败",
+      "ocr_unavailable": "OCR 服务不可用，请检查是否安装 Tesseract。",
+      "ocr_failed": "OCR 识别失败",
+      "upload": {
+        "unsupported_file_type": "仅支持 PDF 或图片文件",
+        "filename_required": "上传文件必须包含文件名"
+      }
+    },
+    "settlement": {
+      "expense_selection_unavailable": "以下账单当前不能参与结算：{expense_ids}",
+      "preview_stale": "结算预览已过期，请重新生成",
+      "no_unsettled_expenses": "当前没有可结算的未结清账单",
+      "batch": {
+        "not_found": "结算批次不存在",
+        "already_cancelled": "该结算批次已经取消"
+      },
+      "draft_batch": {
+        "not_found": "结算草稿不存在",
+        "empty": "结算草稿中没有可确认的账单"
+      }
+    },
+    "user": {
+      "username_required": "用户名不能为空",
+      "password_too_short": "密码长度至少为 {min_length} 位",
+      "username_exists": "用户名已存在",
+      "email_exists": "邮箱已存在",
+      "superadmin_mutation_forbidden": "这里不能创建、修改或管理超级管理员账号",
+      "admin_can_only_assign_user_group": "管理员只能分配 user 权限组",
+      "admin_can_only_manage_user_group": "管理员只能管理普通用户",
+      "not_found": "用户不存在",
+      "cannot_disable_self": "不能停用自己的账号",
+      "ledger_owner_cannot_be_removed": "账本拥有者不能从自己的账本中移除",
+      "ledger_access_not_found": "该用户没有这本账本的访问记录"
+    }
+  }
+}

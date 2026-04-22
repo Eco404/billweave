@@ -2,6 +2,7 @@ from fastapi import APIRouter
 
 from backend.app.api.deps import CurrentUser, DBSession
 from backend.app.api.serializers import serialize_ledger
+from backend.app.core.messages import build_message
 from backend.app.models.enums import AccessRole
 from backend.app.schemas.common import MessageResponse
 from backend.app.schemas.ledger import (
@@ -86,4 +87,4 @@ def get_balances(ledger_id: int, db: DBSession, current_user: CurrentUser) -> li
 def remove_ledger(ledger_id: int, db: DBSession, current_user: CurrentUser) -> MessageResponse:
     require_ledger_owner(db, current_user, ledger_id)
     delete_ledger(db, ledger_id)
-    return MessageResponse(message="Ledger deleted.")
+    return MessageResponse(message=build_message("message.ledger.deleted"))

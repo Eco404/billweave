@@ -21,13 +21,20 @@ import { api } from '../api/client';
 import type { Attachment, Expense, ExpenseDraft, Ledger, LedgerMember, ReceiptJob, UserOption } from '../api/types';
 import { canMutateExpense } from '../app/expensePermissions';
 import { getExpenseConsumerMemberIds } from '../app/expenseRelations';
-import { formatCents, formatDateTime, formatDraftRemainingTime, parseApiDateTime } from '../app/format';
+import {
+  formatCents,
+  formatDateTime,
+  formatDraftRemainingTime,
+  formatMemberFallback,
+  parseApiDateTime,
+} from '../app/format';
 import { ExpenseDetailModal } from '../components/ExpenseDetailModal';
 import { ExpenseEditorModal } from '../components/ExpenseEditorModal';
 import { ExpenseReceiptModal } from '../components/ExpenseReceiptModal';
 import { LedgerFormModal } from '../components/LedgerFormModal';
 import { LedgerWorkspaceNav } from '../components/LedgerWorkspaceNav';
 import { SettlementPreviewModal } from '../components/SettlementPreviewModal';
+import { useI18n } from '../i18n';
 
 interface LedgerViewPageProps {
   mode: 'view' | 'entry';
@@ -52,21 +59,22 @@ function canWrite(role: Ledger['current_user_role']) {
 
 function detailText(expense: Expense, memberNameMap: Map<number, string>) {
   return expense.shares
-    .map((share) => `${memberNameMap.get(share.member_id) ?? `成员 ${share.member_id}`} ${formatCents(share.amount_cents)}`)
+    .map((share) => `${memberNameMap.get(share.member_id) ?? formatMemberFallback(share.member_id)} ${formatCents(share.amount_cents)}`)
     .join(' / ');
 }
 
 function payerText(expense: Expense, memberNameMap: Map<number, string>) {
   if (expense.payers.length === 0) {
-    return memberNameMap.get(expense.payer_member_id) ?? `成员 ${expense.payer_member_id}`;
+    return memberNameMap.get(expense.payer_member_id) ?? formatMemberFallback(expense.payer_member_id);
   }
 
   return expense.payers
-    .map((payer) => `${memberNameMap.get(payer.member_id) ?? `成员 ${payer.member_id}`} ${formatCents(payer.amount_cents)}`)
+    .map((payer) => `${memberNameMap.get(payer.member_id) ?? formatMemberFallback(payer.member_id)} ${formatCents(payer.amount_cents)}`)
     .join(' / ');
 }
 
 export function LedgerViewPage({ mode, currentUserId }: LedgerViewPageProps) {
+  const { t } = useI18n();
   const { ledgerId } = useParams();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -131,37 +139,37 @@ export function LedgerViewPage({ mode, currentUserId }: LedgerViewPageProps) {
   });
 
   const deleteMutation = useMutation({
-    mutationFn: (expenseId: number) => api.delete<{ message: string }>(`/ledgers/${ledgerId}/expenses/${expenseId}`),
+    mutationFn: (expenseId: number) => api.delete(`/ledgers/${ledgerId}/expenses/${expenseId}`),
     onSuccess: async () => {
-      message.success('账单已删除');
+      message.success(t('message.expense.deleted'));
       await queryClient.invalidateQueries({ queryKey: ['expenses', ledgerId] });
       await queryClient.invalidateQueries({ queryKey: ['balances', ledgerId] });
       await queryClient.invalidateQueries({ queryKey: ['attachments', ledgerId] });
       await queryClient.invalidateQueries({ queryKey: ['receipt-jobs', ledgerId] });
     },
     onError: (error) => {
-      message.error(error instanceof Error ? error.message : '删除账单失败');
+      message.error(error instanceof Error ? error.message : t('ui.ledger_view.delete_failed'));
     },
   });
 
   const deleteDraftMutation = useMutation({
     mutationFn: ({ draftId, attachmentId, deleteMode }: Pick<DraftCardItem, 'draftId' | 'attachmentId' | 'deleteMode'>) => {
       if (deleteMode === 'draft' && draftId != null) {
-        return api.delete<{ message: string }>(`/ledgers/${ledgerId}/expense-drafts/${draftId}`);
+        return api.delete(`/ledgers/${ledgerId}/expense-drafts/${draftId}`);
       }
       if (attachmentId != null) {
-        return api.delete<{ message: string }>(`/ledgers/${ledgerId}/attachments/${attachmentId}`);
+        return api.delete(`/ledgers/${ledgerId}/attachments/${attachmentId}`);
       }
       return Promise.resolve({ message: 'ok' });
     },
     onSuccess: async () => {
-      message.success('账单草稿已删除');
+      message.success(t('ui.ledger_view.draft_deleted'));
       await queryClient.invalidateQueries({ queryKey: ['expense-drafts', ledgerId] });
       await queryClient.invalidateQueries({ queryKey: ['attachments', ledgerId] });
       await queryClient.invalidateQueries({ queryKey: ['receipt-jobs', ledgerId] });
     },
     onError: (error) => {
-      message.error(error instanceof Error ? error.message : '删除账单草稿失败');
+      message.error(error instanceof Error ? error.message : t('ui.ledger_view.draft_delete_failed'));
     },
   });
 
@@ -197,16 +205,16 @@ export function LedgerViewPage({ mode, currentUserId }: LedgerViewPageProps) {
       const attachment = draft.attachment_id != null ? attachmentMap.get(draft.attachment_id) ?? null : null;
       const latestJob = draft.attachment_id != null ? latestReceiptJobMap.get(draft.attachment_id) ?? null : null;
       const note = typeof draft.payload_json?.note === 'string' ? draft.payload_json.note.trim() : '';
-      const title = attachment?.file_name || note || '未命名草稿';
+      const title = attachment?.file_name || note || t('ui.ledger_view.draft_title_fallback');
       const statusText = attachment
         ? latestJob?.status === 'done'
-          ? '已解析'
+          ? t('ui.ledger_view.draft_status.parsed')
           : latestJob?.status === 'failed'
-            ? '解析失败'
+            ? t('ui.ledger_view.draft_status.failed')
             : latestJob?.status === 'processing' || latestJob?.status === 'queued'
-              ? '解析中'
-              : '未解析'
-        : '已保存草稿';
+              ? t('ui.ledger_view.draft_status.processing')
+              : t('ui.ledger_view.draft_status.not_parsed')
+        : t('ui.ledger_view.draft_status.saved');
 
       return {
         key: `draft-${draft.id}`,
@@ -231,12 +239,12 @@ export function LedgerViewPage({ mode, currentUserId }: LedgerViewPageProps) {
         const latestJob = latestReceiptJobMap.get(attachment.id) ?? null;
         const statusText =
           latestJob?.status === 'done'
-            ? '已解析'
+            ? t('ui.ledger_view.draft_status.parsed')
             : latestJob?.status === 'failed'
-              ? '解析失败'
+              ? t('ui.ledger_view.draft_status.failed')
               : latestJob?.status === 'processing' || latestJob?.status === 'queued'
-                ? '解析中'
-                : '未解析';
+                ? t('ui.ledger_view.draft_status.processing')
+                : t('ui.ledger_view.draft_status.not_parsed');
 
         return {
           key: `attachment-${attachment.id}`,
@@ -262,6 +270,7 @@ export function LedgerViewPage({ mode, currentUserId }: LedgerViewPageProps) {
     latestReceiptJobMap,
     ledger?.draft_auto_cleanup_enabled,
     ledger?.draft_expiry_hours,
+    t,
   ]);
 
   const filteredExpenses = useMemo(() => {
@@ -343,7 +352,7 @@ export function LedgerViewPage({ mode, currentUserId }: LedgerViewPageProps) {
   };
 
   if (!ledgerId) {
-    return <Result status="404" title="账本不存在" />;
+    return <Result status="404" title={t('ui.ledgers.not_found')} />;
   }
 
   return (
@@ -352,10 +361,10 @@ export function LedgerViewPage({ mode, currentUserId }: LedgerViewPageProps) {
         <div className="workspace-header">
           <div>
             <Typography.Title level={3} style={{ margin: 0 }}>
-              {ledger?.name ?? `账本 ${ledgerId}`}
+              {ledger?.name ?? `${t('ui.ledgers.title')} ${ledgerId}`}
             </Typography.Title>
             <Typography.Paragraph type="secondary" style={{ marginBottom: 0 }}>
-              在这里查看账单、筛选记录，也可以直接开始记账或进行结算预览。
+              {t('ui.ledger_view.description')}
             </Typography.Paragraph>
           </div>
           <LedgerWorkspaceNav
@@ -370,7 +379,7 @@ export function LedgerViewPage({ mode, currentUserId }: LedgerViewPageProps) {
 
       <Card
         className="page-card"
-        title="筛选与操作"
+        title={t('ui.ledger_view.filters_title')}
         extra={
           <Space wrap>
             {canCreateOrEdit ? (
@@ -382,31 +391,31 @@ export function LedgerViewPage({ mode, currentUserId }: LedgerViewPageProps) {
                   setComposerOpen(true);
                 }}
               >
-                记账
+                {t('ui.ledgers.entry')}
               </Button>
             ) : null}
             <Button disabled={!canPreviewSettlement} onClick={() => setPreviewOpen(true)}>
-              结算
+              {t('ui.ledger_view.settlement_action')}
             </Button>
           </Space>
         }
       >
         <div className="filter-grid">
           <Input
-            placeholder="搜索付款人、明细或备注"
+            placeholder={t('ui.ledger_view.search_placeholder')}
             value={keyword}
             onChange={(event) => setKeyword(event.target.value)}
           />
           <Select
             allowClear
-            placeholder="付款成员"
+            placeholder={t('ui.ledger_view.payer_member')}
             value={payerMemberId}
             onChange={(value) => setPayerMemberId(value)}
             options={members.map((member) => ({ value: member.id, label: member.name }))}
           />
           <Select
             allowClear
-            placeholder="消费成员"
+            placeholder={t('ui.ledger_view.consumer_member')}
             value={consumerMemberId}
             onChange={(value) => setConsumerMemberId(value)}
             options={members.map((member) => ({ value: member.id, label: member.name }))}
@@ -415,9 +424,9 @@ export function LedgerViewPage({ mode, currentUserId }: LedgerViewPageProps) {
             value={lockedFilter}
             onChange={setLockedFilter}
             options={[
-              { value: 'all', label: '全部状态' },
-              { value: 'unlocked', label: '未结算' },
-              { value: 'locked', label: '已结算' },
+              { value: 'all', label: t('ui.ledger_view.locked_filter.all') },
+              { value: 'unlocked', label: t('ui.ledger_view.locked_filter.unlocked') },
+              { value: 'locked', label: t('ui.ledger_view.locked_filter.locked') },
             ]}
           />
           <DatePicker.RangePicker
@@ -438,9 +447,9 @@ export function LedgerViewPage({ mode, currentUserId }: LedgerViewPageProps) {
               setDateRange(null);
             }}
           >
-            清空筛选
+            {t('ui.ledger_view.clear_filters')}
           </Button>
-          <Tag color="cyan">共 {filteredExpenses.length} 笔</Tag>
+          <Tag color="cyan">{t('ui.ledger_view.total_count', { count: filteredExpenses.length })}</Tag>
         </Space>
       </Card>
 
@@ -467,8 +476,10 @@ export function LedgerViewPage({ mode, currentUserId }: LedgerViewPageProps) {
                 userSelect: 'none',
               }}
             >
-              <span>{`账单草稿 (${draftCards.length})`}</span>
-              <Typography.Text type="secondary">{draftsExpanded ? '收起' : '展开'}</Typography.Text>
+              <span>{t('ui.ledger_view.drafts_title', { count: draftCards.length })}</span>
+              <Typography.Text type="secondary">
+                {draftsExpanded ? t('ui.common.collapse') : t('ui.common.expand')}
+              </Typography.Text>
             </div>
           }
         >
@@ -480,7 +491,7 @@ export function LedgerViewPage({ mode, currentUserId }: LedgerViewPageProps) {
               dataSource={draftCards}
               columns={[
                 {
-                  title: '草稿',
+                  title: t('ui.ledger_view.draft_column'),
                   dataIndex: 'title',
                   render: (_, record) => (
                     <Typography.Text ellipsis={{ tooltip: record.title }} strong>
@@ -489,24 +500,24 @@ export function LedgerViewPage({ mode, currentUserId }: LedgerViewPageProps) {
                   ),
                 },
                 {
-                  title: '状态',
+                  title: t('ui.common.status'),
                   dataIndex: 'statusText',
                 },
                 {
-                  title: '更新时间',
+                  title: t('ui.ledger_view.updated_at'),
                   dataIndex: 'timestamp',
                   render: (value: string) => formatDateTime(value),
                 },
                 ...(showDraftRemainingTime
                   ? [
                       {
-                        title: '剩余时间',
+                        title: t('ui.ledger_view.remaining_time'),
                         dataIndex: 'remainingText',
                       },
                     ]
                   : []),
                 {
-                  title: '操作',
+                  title: t('ui.common.actions'),
                   width: 220,
                   render: (_, record) => (
                     <Space wrap>
@@ -522,7 +533,7 @@ export function LedgerViewPage({ mode, currentUserId }: LedgerViewPageProps) {
                           setComposerOpen(true);
                         }}
                       >
-                        继续填写
+                        {t('ui.ledger_view.continue_edit')}
                       </Button>
                       <Button
                         danger
@@ -535,7 +546,7 @@ export function LedgerViewPage({ mode, currentUserId }: LedgerViewPageProps) {
                           })
                         }
                       >
-                        删除
+                        {t('ui.common.delete')}
                       </Button>
                     </Space>
                   ),
@@ -546,7 +557,7 @@ export function LedgerViewPage({ mode, currentUserId }: LedgerViewPageProps) {
         </Card>
       ) : null}
 
-      <Card className="page-card" title="账单列表">
+      <Card className="page-card" title={t('ui.ledger_view.expense_list_title')}>
         <Table<Expense>
           rowKey="id"
           loading={expensesQuery.isLoading || ledgerQuery.isLoading || membersQuery.isLoading}
@@ -554,31 +565,31 @@ export function LedgerViewPage({ mode, currentUserId }: LedgerViewPageProps) {
           pagination={false}
           columns={[
             {
-              title: '金额',
+              title: t('ui.common.amount'),
               render: (_, record) => `${formatCents(record.total_amount_cents)} ${record.currency}`,
             },
             {
-              title: '日期',
+              title: t('ui.common.date'),
               render: (_, record) => formatDateTime(record.expense_date),
             },
             {
-              title: '付款人',
+              title: t('ui.common.payer'),
               render: (_, record) => <Typography.Text>{payerText(record, memberNameMap)}</Typography.Text>,
             },
             {
-              title: '明细',
+              title: t('ui.common.details'),
               render: (_, record) => <Typography.Text>{detailText(record, memberNameMap)}</Typography.Text>,
             },
             {
-              title: '备注',
-              render: (_, record) => record.note || '-',
+              title: t('ui.common.note'),
+              render: (_, record) => record.note || t('ui.common.none'),
             },
             {
-              title: '操作',
+              title: t('ui.common.actions'),
               render: (_, record) => (
                 <Space wrap>
                   <Button size="small" onClick={() => setReceiptExpense(record)}>
-                    票据
+                    {t('ui.ledger_view.receipt_action')}
                   </Button>
                   {!record.is_locked ? (
                     <>
@@ -592,17 +603,17 @@ export function LedgerViewPage({ mode, currentUserId }: LedgerViewPageProps) {
                               setComposerOpen(true);
                             }}
                           >
-                            编辑
+                            {t('ui.common.edit')}
                           </Button>
                           <Popconfirm
-                            title="删除这笔账单？"
-                            description="删除账单时会同时删除关联票据。"
+                            title={t('ui.ledger_view.delete_confirm_title')}
+                            description={t('ui.ledger_view.delete_confirm_description')}
                             onConfirm={() => deleteMutation.mutate(record.id)}
-                            okText="删除"
-                            cancelText="取消"
+                            okText={t('ui.common.delete')}
+                            cancelText={t('ui.common.cancel')}
                           >
                             <Button size="small" danger disabled={deleteMutation.isPending}>
-                              删除
+                              {t('ui.common.delete')}
                             </Button>
                           </Popconfirm>
                         </>
@@ -611,9 +622,9 @@ export function LedgerViewPage({ mode, currentUserId }: LedgerViewPageProps) {
                   ) : (
                     <>
                       <Button size="small" onClick={() => setDetailExpense(record)}>
-                        明细
+                        {t('ui.common.details')}
                       </Button>
-                      <Tag color="red">已结算</Tag>
+                      <Tag color="red">{t('ui.ledger_view.settled_tag')}</Tag>
                     </>
                   )}
                 </Space>

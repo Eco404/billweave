@@ -5,6 +5,8 @@ import { useParams } from 'react-router-dom';
 
 import { api } from '../../api/client';
 import type { Expense, Ledger, LedgerMember, SettlementBatch, SettlementPreview } from '../../api/types';
+import { describeApiMessage } from '../../api/client';
+import { useI18n } from '../../i18n';
 import { MobileBalancesCard, MobileDetailLink, MobileExpensePreviewCard, MobileTransfersCard } from '../components/MobileFinanceCards';
 import { MobilePanelCard, MobileSectionCard } from '../components/MobileCard';
 import { MobilePage } from '../components/MobilePage';
@@ -54,6 +56,7 @@ export function useLedgerPreviewContext(ledgerId?: string) {
 }
 
 export function MobileSettlementPreviewPage() {
+  const { t } = useI18n();
   const { ledgerId } = useParams();
   const navigate = useMobileNavigate();
   const goBack = useMobileBack(ledgerId ? `/mobile/ledgers/${ledgerId}` : '/mobile/ledgers');
@@ -70,15 +73,26 @@ export function MobileSettlementPreviewPage() {
   const canPreview = ledger ? canPreviewLedger(ledger.current_user_role) : false;
   const canConfirm = ledger ? canManageLedger(ledger.current_user_role) : false;
 
-  const normalizedSelectedIds = useMemo(
-    () => normalizeExpenseIds(selectedExpenseIds),
-    [selectedExpenseIds],
-  );
+  const normalizedSelectedIds = useMemo(() => normalizeExpenseIds(selectedExpenseIds), [selectedExpenseIds]);
   const selectionKey = normalizedSelectedIds.join(',');
 
   const previewQuery = useQuery({
     queryKey: ['settlement-preview', ledgerId, selectionKey],
-    queryFn: () => api.post<SettlementPreview>(`/ledgers/${ledgerId}/settlements/preview`, { expense_ids: normalizedSelectedIds }),
+    queryFn: async () => {
+      const response = await fetch(`/api/ledgers/${ledgerId}/settlements/preview`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ expense_ids: normalizedSelectedIds }),
+      });
+      const payload = await response.json();
+      if (!response.ok) {
+        const detail =
+          payload && typeof payload === 'object' && 'detail' in payload ? (payload as { detail: unknown }).detail : null;
+        throw new Error(describeApiMessage(detail as never, t('ui.settlement.preview_failed')));
+      }
+      return payload as SettlementPreview;
+    },
     enabled: canPreview && normalizedSelectedIds.length > 0,
     placeholderData: (previousData) => previousData,
     refetchOnWindowFocus: false,
@@ -87,24 +101,34 @@ export function MobileSettlementPreviewPage() {
   });
 
   const preview = previewQuery.data ?? null;
-  const normalizedPreviewIds = useMemo(
-    () => normalizeExpenseIds(preview?.expense_ids ?? []),
-    [preview],
-  );
+  const normalizedPreviewIds = useMemo(() => normalizeExpenseIds(preview?.expense_ids ?? []), [preview]);
   const isPreviewStale =
     preview !== null &&
     (normalizedPreviewIds.length !== normalizedSelectedIds.length ||
       normalizedPreviewIds.some((expenseId, index) => expenseId !== normalizedSelectedIds[index]));
 
   const confirmMutation = useMutation({
-    mutationFn: () =>
-      api.post<SettlementBatch>(`/ledgers/${ledgerId}/settlement-batches/confirm`, {
-        scope_hash: preview?.scope_hash,
-        mode: 'manual',
-        expense_ids: normalizedSelectedIds,
-      }),
+    mutationFn: async () => {
+      const response = await fetch(`/api/ledgers/${ledgerId}/settlement-batches/confirm`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          scope_hash: preview?.scope_hash,
+          mode: 'manual',
+          expense_ids: normalizedSelectedIds,
+        }),
+      });
+      const payload = await response.json();
+      if (!response.ok) {
+        const detail =
+          payload && typeof payload === 'object' && 'detail' in payload ? (payload as { detail: unknown }).detail : null;
+        throw new Error(describeApiMessage(detail as never, t('ui.settlement.confirm_failed')));
+      }
+      return payload as SettlementBatch;
+    },
     onSuccess: async () => {
-      message.success('结算已确认');
+      message.success(t('ui.settlement.confirm_success'));
       await queryClient.invalidateQueries({ queryKey: ['expenses', ledgerId] });
       await queryClient.invalidateQueries({ queryKey: ['expenses-page', ledgerId] });
       await queryClient.invalidateQueries({ queryKey: ['balances', ledgerId] });
@@ -112,7 +136,7 @@ export function MobileSettlementPreviewPage() {
       goBack();
     },
     onError: (error) => {
-      message.error(error instanceof Error ? error.message : '确认结算失败');
+      message.error(error instanceof Error ? error.message : t('ui.settlement.confirm_failed'));
     },
   });
 
@@ -147,8 +171,8 @@ export function MobileSettlementPreviewPage() {
     if (!previewQuery.isError) {
       return;
     }
-    message.error(previewQuery.error instanceof Error ? previewQuery.error.message : '结算预览失败');
-  }, [previewQuery.error, previewQuery.errorUpdatedAt, previewQuery.isError]);
+    message.error(previewQuery.error instanceof Error ? previewQuery.error.message : t('ui.settlement.preview_failed'));
+  }, [previewQuery.error, previewQuery.errorUpdatedAt, previewQuery.isError, t]);
 
   const toggleExpense = (expenseId: number, checked: boolean) => {
     setConfirmArmed(false);
@@ -163,7 +187,7 @@ export function MobileSettlementPreviewPage() {
       ? (
           <div className="mobile-footer-actions">
             <Button block onClick={() => setConfirmArmed(false)}>
-              取消
+              {t('ui.common.cancel')}
             </Button>
             <Button
               type="primary"
@@ -173,7 +197,7 @@ export function MobileSettlementPreviewPage() {
               disabled={!preview || normalizedSelectedIds.length === 0 || isPreviewStale || previewQuery.isFetching}
               onClick={() => confirmMutation.mutate()}
             >
-              再次确认结算
+              {t('ui.mobile_settlement_preview.confirm_again')}
             </Button>
           </div>
         )
@@ -185,40 +209,40 @@ export function MobileSettlementPreviewPage() {
               disabled={!preview || normalizedSelectedIds.length === 0 || isPreviewStale || previewQuery.isFetching}
               onClick={() => setConfirmArmed(true)}
             >
-              确认结算
+              {t('ui.settlement.confirm_action')}
             </Button>
           )
         : null;
 
   return (
     <MobilePage
-      title="结算预览"
+      title={t('ui.settlement.preview_title')}
       leftMode="back"
       backFallback={ledgerId ? `/mobile/ledgers/${ledgerId}` : '/mobile/ledgers'}
       stickyFooter={footerActions}
     >
       <div className="mobile-stack">
         <MobilePanelCard compact>
-          <div className="mobile-card-title">结算范围</div>
+          <div className="mobile-card-title">{t('ui.mobile_settlement_preview.scope_title')}</div>
           <Space size={[8, 8]} wrap>
-            <Tag color="cyan">{`已选 ${normalizedSelectedIds.length} 笔`}</Tag>
+            <Tag color="cyan">{t('ui.settlement.selected_count', { count: normalizedSelectedIds.length })}</Tag>
             <Button size="small" onClick={() => setSelectedExpenseIds(unsettledExpenses.map((expense) => expense.id))}>
-              全选
+              {t('ui.common.select_all')}
             </Button>
             <Button size="small" onClick={() => setSelectedExpenseIds([])}>
-              清空
+              {t('ui.common.clear_selection')}
             </Button>
           </Space>
         </MobilePanelCard>
 
         {unsettledExpenses.length === 0 ? (
           <MobilePanelCard>
-            <Empty description="当前没有可结算账单" image={Empty.PRESENTED_IMAGE_SIMPLE} />
+            <Empty description={t('ui.settlement.no_unsettled_expenses')} image={Empty.PRESENTED_IMAGE_SIMPLE} />
           </MobilePanelCard>
         ) : (
           <MobileSectionCard
-            title="待结算账单"
-            count={<Typography.Text type="secondary">{`${unsettledExpenses.length} 笔`}</Typography.Text>}
+            title={t('ui.mobile_settlement_preview.expenses_title')}
+            count={<Typography.Text type="secondary">{t('ui.mobile_settlement_preview.expense_count', { count: unsettledExpenses.length })}</Typography.Text>}
             expanded={expensesExpanded}
             onToggle={() => setExpensesExpanded((value) => !value)}
           >
@@ -237,11 +261,11 @@ export function MobileSettlementPreviewPage() {
           </MobileSectionCard>
         )}
 
-        {normalizedSelectedIds.length === 0 ? <Alert type="warning" message="请至少选择一笔账单后再生成预览。" /> : null}
+        {normalizedSelectedIds.length === 0 ? <Alert type="warning" message={t('ui.settlement.select_at_least_one_expense')} /> : null}
         {normalizedSelectedIds.length > 0 && previewQuery.isFetching && !preview ? (
-          <Alert type="info" message="正在更新结算预览..." />
+          <Alert type="info" message={t('ui.settlement.updating_preview')} />
         ) : null}
-        {confirmArmed && canConfirm ? <Alert type="warning" message="确认后，选中的账单会被锁定为已结算状态。" /> : null}
+        {confirmArmed && canConfirm ? <Alert type="warning" message={t('ui.settlement.confirm_description')} /> : null}
 
         {preview ? (
           <div
@@ -266,7 +290,11 @@ export function MobileSettlementPreviewPage() {
                 })
               }
             />
-            <MobileTransfersCard transfers={preview.transfers} memberNameMap={memberNameMap} emptyText="本次范围内无需转账。" />
+            <MobileTransfersCard
+              transfers={preview.transfers}
+              memberNameMap={memberNameMap}
+              emptyText={t('ui.settlement.no_transfer_needed')}
+            />
           </div>
         ) : null}
       </div>

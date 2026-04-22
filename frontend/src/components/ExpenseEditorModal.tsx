@@ -3,7 +3,6 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Alert,
   Button,
-  Collapse,
   DatePicker,
   Form,
   Input,
@@ -12,7 +11,6 @@ import {
   Popconfirm,
   Select,
   Space,
-  Tag,
   Tooltip,
   Typography,
   message,
@@ -37,7 +35,15 @@ import {
   type DraftDirectShare,
 } from '../app/allocations';
 import { hydrateExpenseDraftPayload, serializeExpenseDraftPayload } from '../app/expenseDrafts';
-import { centsToAmountNumber, formatCents, parseAmountToCents, parseApiDateTime } from '../app/format';
+import {
+  centsToAmountNumber,
+  formatCents,
+  formatMemberFallback,
+  formatPayerMode,
+  parseAmountToCents,
+  parseApiDateTime,
+} from '../app/format';
+import { useI18n } from '../i18n';
 import { ReceiptParseAssistantModal } from './ReceiptParseAssistant';
 
 interface DraftPayer {
@@ -124,6 +130,7 @@ export function ExpenseEditorModal({
   onClose,
   onSaved,
 }: ExpenseEditorModalProps) {
+  const { t } = useI18n();
   const [form] = Form.useForm<ExpenseEditorFormValues>();
   const [parseAssistantOpen, setParseAssistantOpen] = useState(false);
   const [sessionDraft, setSessionDraft] = useState<ExpenseDraft | null>(null);
@@ -232,9 +239,7 @@ export function ExpenseEditorModal({
       return;
     }
     const latestJob = findLatestReceiptJobForAttachment(receiptJobs, draftAttachment.id);
-    const seededReceiptJobId =
-      initialReceiptJobId ??
-      (latestJob?.status === 'done' ? latestJob.id : undefined);
+    const seededReceiptJobId = initialReceiptJobId ?? (latestJob?.status === 'done' ? latestJob.id : undefined);
     form.setFieldsValue({
       attachment_id: draftAttachment.id,
       receipt_parse_job_id: seededReceiptJobId,
@@ -266,7 +271,7 @@ export function ExpenseEditorModal({
   try {
     sharePreview = buildFinalShares(watchedDirectShares, watchedCommonShares);
   } catch (error) {
-    sharePreviewError = error instanceof Error ? error.message : '分摊计算失败';
+    sharePreviewError = error instanceof Error ? error.message : t('ui.expense_editor.share_compute_failed');
   }
 
   const multiPayerRows = watchedPayers
@@ -326,7 +331,7 @@ export function ExpenseEditorModal({
           receipt_parse_job_id: undefined,
         });
       }
-      message.success('票据已上传，可以按需继续解析，也可以直接保存账单。');
+      message.success(t('ui.receipt.upload_success'));
       await queryClient.invalidateQueries({ queryKey: ['attachments', ledgerId] });
       await queryClient.invalidateQueries({ queryKey: ['receipt-jobs', ledgerId] });
       if (initialExpense) {
@@ -335,13 +340,13 @@ export function ExpenseEditorModal({
       }
     },
     onError: (error) => {
-      message.error(error instanceof Error ? error.message : '票据上传失败');
+      message.error(error instanceof Error ? error.message : t('ui.receipt.upload_failed'));
     },
   });
 
   const deleteReceiptMutation = useMutation({
     mutationFn: async (attachmentId: number) => {
-      await api.delete<{ message: string }>(`/ledgers/${ledgerId}/attachments/${attachmentId}`);
+      await api.delete(`/ledgers/${ledgerId}/attachments/${attachmentId}`);
     },
     onSuccess: async () => {
       form.setFieldValue('attachment_id', undefined);
@@ -351,7 +356,7 @@ export function ExpenseEditorModal({
         setSessionDraft(refreshedDraft);
         await queryClient.invalidateQueries({ queryKey: ['expense-draft', ledgerId, activeDraft.id] });
       }
-      message.success('票据已删除');
+      message.success(t('message.receipt.deleted'));
       await queryClient.invalidateQueries({ queryKey: ['attachments', ledgerId] });
       await queryClient.invalidateQueries({ queryKey: ['receipt-jobs', ledgerId] });
       if (initialExpense) {
@@ -361,7 +366,7 @@ export function ExpenseEditorModal({
       await queryClient.invalidateQueries({ queryKey: ['expense-drafts', ledgerId] });
     },
     onError: (error) => {
-      message.error(error instanceof Error ? error.message : '票据删除失败');
+      message.error(error instanceof Error ? error.message : t('ui.receipt.delete_failed'));
     },
   });
 
@@ -369,10 +374,10 @@ export function ExpenseEditorModal({
     mutationFn: async (values: ExpenseEditorFormValues) => {
       const finalShares = buildFinalShares(values.direct_shares ?? [], values.common_shares ?? []);
       if (!values.expense_date) {
-        throw new Error('请选择日期时间');
+        throw new Error(t('ui.expense_editor.select_date_time'));
       }
       if (finalShares.shares.length === 0) {
-        throw new Error('请至少填写一条有效分摊');
+        throw new Error(t('ui.expense_editor.need_valid_share'));
       }
 
       let payerMemberId = values.payer_member_id;
@@ -390,15 +395,15 @@ export function ExpenseEditorModal({
         }>;
 
         if (payers.length === 0) {
-          throw new Error('请至少填写一位付款人');
+          throw new Error(t('ui.expense_editor.need_at_least_one_payer'));
         }
         if (payers.reduce((sum, payer) => sum + payer.amount_cents, 0) !== finalShares.totalAmountCents) {
-          throw new Error('多付款人的付款合计必须和分摊合计一致');
+          throw new Error(t('ui.expense_editor.multi_payer_total_mismatch'));
         }
         payerMemberId = payers[0].member_id;
       } else {
         if (!payerMemberId) {
-          throw new Error('请选择付款人');
+          throw new Error(t('ui.expense_editor.need_payer_member'));
         }
         payers = [
           {
@@ -428,29 +433,30 @@ export function ExpenseEditorModal({
       return api.post<Expense>(`/ledgers/${ledgerId}/expenses`, payload);
     },
     onSuccess: async () => {
-      message.success(initialExpense ? '账单已更新' : '账单已创建');
+      message.success(initialExpense ? t('ui.expense_editor.update_success') : t('ui.expense_editor.create_success'));
       await onSaved();
       onClose();
     },
     onError: (error) => {
-      message.error(error instanceof Error ? error.message : '保存失败');
+      message.error(error instanceof Error ? error.message : t('ui.expense_editor.save_failed'));
     },
   });
 
   const saveDraftMutation = useMutation({
     mutationFn: async (values: ExpenseEditorFormValues) => upsertDraft(values),
     onSuccess: async () => {
-      message.success('账单草稿已保存');
+      message.success(t('ui.expense_editor.draft_saved'));
       await queryClient.invalidateQueries({ queryKey: ['attachments', ledgerId] });
       await queryClient.invalidateQueries({ queryKey: ['receipt-jobs', ledgerId] });
       onClose();
     },
     onError: (error) => {
-      message.error(error instanceof Error ? error.message : '保存草稿失败');
+      message.error(error instanceof Error ? error.message : t('ui.expense_editor.draft_save_failed'));
     },
   });
 
   const memberNameMap = new Map(members.map((member) => [member.id, member.name]));
+  const memberOptions = members.map((member) => ({ value: member.id, label: member.name }));
   const selectedAttachment = attachments.find((attachment) => attachment.id === selectedAttachmentId) ?? null;
   const attachmentJobs = selectedAttachment
     ? [...receiptJobs]
@@ -461,9 +467,14 @@ export function ExpenseEditorModal({
     selectedReceiptJobId ? receiptJobs.find((job) => job.id === selectedReceiptJobId) ?? null : null;
   const latestDoneJob = attachmentJobs.find((job) => job.status === 'done') ?? null;
   const selectedJob =
-    (selectedJobById && selectedAttachment && selectedJobById.attachment_id === selectedAttachment.id && selectedJobById.status === 'done'
-      ? selectedJobById
-      : latestDoneJob ?? attachmentJobs[0] ?? null) ?? null;
+    (
+      selectedJobById &&
+      selectedAttachment &&
+      selectedJobById.attachment_id === selectedAttachment.id &&
+      selectedJobById.status === 'done'
+        ? selectedJobById
+        : latestDoneJob ?? attachmentJobs[0] ?? null
+    ) ?? null;
 
   useEffect(() => {
     if (!selectedAttachment) {
@@ -479,6 +490,7 @@ export function ExpenseEditorModal({
       form.setFieldValue('receipt_parse_job_id', undefined);
     }
   }, [form, selectedAttachment, selectedJob, selectedReceiptJobId]);
+
   const normalizedCurrentNote = watchedNote.trim().toLowerCase();
   const noteSuggestions: string[] = [];
   const usedNotes = new Set<string>();
@@ -523,7 +535,7 @@ export function ExpenseEditorModal({
     <>
       <Modal
         open={open}
-        title={initialExpense ? '编辑账单' : '新增账单'}
+        title={initialExpense ? t('ui.expense_editor.title_edit') : t('ui.expense_editor.title_create')}
         onCancel={onClose}
         footer={null}
         width={1040}
@@ -542,15 +554,19 @@ export function ExpenseEditorModal({
           </Form.Item>
 
           <div className="grid-three">
-            <Form.Item label="日期时间" name="expense_date" rules={[{ required: true, message: '请选择日期时间' }]}>
+            <Form.Item
+              label={t('ui.common.datetime')}
+              name="expense_date"
+              rules={[{ required: true, message: t('ui.expense_editor.select_date_time') }]}
+            >
               <DatePicker showTime={{ format: 'HH:mm' }} format="YYYY-MM-DD HH:mm" style={{ width: '100%' }} />
             </Form.Item>
-            <Form.Item label="账本币种">
+            <Form.Item label={t('ui.common.currency')}>
               <Input value={ledgerCurrency} readOnly />
             </Form.Item>
-            <Form.Item label="付款模式">
+            <Form.Item label={t('ui.expense_detail.payer_mode_label')}>
               <Space wrap>
-                <Typography.Text>{watchedPayerMode === 'single' ? '单人付款' : '多付款人'}</Typography.Text>
+                <Typography.Text>{formatPayerMode(watchedPayerMode)}</Typography.Text>
                 <Button
                   onClick={() => {
                     const nextMode: ExpensePayerMode = watchedPayerMode === 'single' ? 'multi' : 'single';
@@ -576,7 +592,9 @@ export function ExpenseEditorModal({
                     }
                   }}
                 >
-                  {watchedPayerMode === 'single' ? '切换到多付款人' : '切换到单人付款'}
+                  {watchedPayerMode === 'single'
+                    ? t('ui.expense_editor.switch_to_multi')
+                    : t('ui.expense_editor.switch_to_single')}
                 </Button>
               </Space>
             </Form.Item>
@@ -585,13 +603,17 @@ export function ExpenseEditorModal({
           <div className="stack-tight">
             <div className="workspace-header">
               <Typography.Title level={5} style={{ margin: 0 }}>
-                付款信息
+                {t('ui.expense_detail.payment_info')}
               </Typography.Title>
             </div>
 
             {watchedPayerMode === 'single' ? (
-              <Form.Item label="付款人" name="payer_member_id" rules={[{ required: true, message: '请选择付款人' }]}>
-                <Select options={members.map((member) => ({ value: member.id, label: member.name }))} />
+              <Form.Item
+                label={t('ui.common.payer')}
+                name="payer_member_id"
+                rules={[{ required: true, message: t('ui.expense_editor.need_payer_member') }]}
+              >
+                <Select options={memberOptions} />
               </Form.Item>
             ) : (
               <Form.List name="payers">
@@ -601,41 +623,47 @@ export function ExpenseEditorModal({
                       {fields.map((field, index) => (
                         <div key={field.key} className="payer-card">
                           <div className="payer-card-header">
-                            <Typography.Text strong>{`付款人 ${index + 1}`}</Typography.Text>
+                            <Typography.Text strong>{t('ui.expense_detail.payer_index', { index: index + 1 })}</Typography.Text>
                             <Button size="small" onClick={() => remove(field.name)}>
-                              移除
+                              {t('ui.common.remove')}
                             </Button>
                           </div>
                           <div className="payer-card-fields">
                             <Form.Item
                               className="payer-card-field"
                               name={[field.name, 'member_id']}
-                              label="付款成员"
-                              rules={[{ required: true, message: '请选择成员' }]}
+                              label={t('ui.common.member')}
+                              rules={[{ required: true, message: t('ui.ledgers.visible_user_required') }]}
                             >
-                              <Select options={members.map((member) => ({ value: member.id, label: member.name }))} />
+                              <Select options={memberOptions} />
                             </Form.Item>
-                            <Form.Item className="payer-card-field" name={[field.name, 'amount']} label="付款金额">
+                            <Form.Item
+                              className="payer-card-field"
+                              name={[field.name, 'amount']}
+                              label={t('ui.expense_editor.payer_amount')}
+                            >
                               <InputNumber step={0.01} precision={2} style={{ width: '100%' }} />
                             </Form.Item>
                           </div>
                         </div>
                       ))}
                     </div>
-                    <Button onClick={() => add({ member_id: undefined, amount: undefined })}>添加付款人</Button>
+                    <Button onClick={() => add({ member_id: undefined, amount: undefined })}>
+                      {t('ui.expense_editor.add_payer')}
+                    </Button>
                   </div>
                 )}
               </Form.List>
             )}
           </div>
 
-          <Form.Item label="备注" name="note">
-            <Input.TextArea rows={3} placeholder="可选，用于补充说明" />
+          <Form.Item label={t('ui.common.note')} name="note">
+            <Input.TextArea rows={3} placeholder={t('ui.expense_editor.note_placeholder')} />
           </Form.Item>
 
           {noteSuggestions.length > 0 ? (
             <div className="stack-tight" style={{ marginTop: -8, marginBottom: 16 }}>
-              <Typography.Text type="secondary">快捷备注</Typography.Text>
+              <Typography.Text type="secondary">{t('ui.expense_editor.quick_notes')}</Typography.Text>
               <div className="note-suggestions-row">
                 {noteSuggestions.map((note) => (
                   <Tooltip key={note} title={note}>
@@ -650,7 +678,7 @@ export function ExpenseEditorModal({
 
           <div className="grid-two">
             <div>
-              <Typography.Title level={5}>分摊</Typography.Title>
+              <Typography.Title level={5}>{t('ui.expense_detail.direct_shares')}</Typography.Title>
               <Form.List name="direct_shares">
                 {(fields, { add, remove }) => (
                   <div className="stack">
@@ -659,47 +687,62 @@ export function ExpenseEditorModal({
                         <Form.Item
                           className="share-row-member"
                           name={[field.name, 'member_id']}
-                          rules={[{ required: true, message: '请选择成员' }]}
+                          rules={[{ required: true, message: t('ui.ledgers.visible_user_required') }]}
                         >
-                          <Select placeholder="成员" options={members.map((member) => ({ value: member.id, label: member.name }))} />
+                          <Select placeholder={t('ui.expense_editor.member_placeholder')} options={memberOptions} />
                         </Form.Item>
                         <Form.Item className="share-row-amount" name={[field.name, 'amount']}>
-                          <InputNumber step={0.01} precision={2} placeholder="金额，支持负值" style={{ width: '100%' }} />
+                          <InputNumber
+                            step={0.01}
+                            precision={2}
+                            placeholder={t('ui.expense_editor.amount_placeholder')}
+                            style={{ width: '100%' }}
+                          />
                         </Form.Item>
                         <Button className="share-row-action" onClick={() => remove(field.name)}>
-                          移除
+                          {t('ui.common.remove')}
                         </Button>
                       </div>
                     ))}
-                    <Button onClick={() => add({ member_id: undefined, amount: undefined, source_items: [] })}>添加分摊</Button>
+                    <Button onClick={() => add({ member_id: undefined, amount: undefined, source_items: [] })}>
+                      {t('ui.expense_editor.add_direct_share')}
+                    </Button>
                   </div>
                 )}
               </Form.List>
             </div>
 
             <div>
-              <Typography.Title level={5}>公摊</Typography.Title>
+              <Typography.Title level={5}>{t('ui.expense_detail.common_shares')}</Typography.Title>
               <Form.List name="common_shares">
                 {(fields, { add, remove }) => (
                   <div className="stack">
                     {fields.map((field) => (
                       <div key={field.key} className="weights-box compact-box">
                         <div className="common-share-card-header">
-                          <Typography.Text strong>{`公摊 ${field.name + 1}`}</Typography.Text>
+                          <Typography.Text strong>{t('ui.expense_detail.common_share_index', { index: field.name + 1 })}</Typography.Text>
                           <Button size="small" onClick={() => remove(field.name)}>
-                            移除
+                            {t('ui.common.remove')}
                           </Button>
                         </div>
 
                         <div className="common-share-grid">
-                          <Form.Item className="common-share-amount" name={[field.name, 'amount']} label="公摊总额">
+                          <Form.Item
+                            className="common-share-amount"
+                            name={[field.name, 'amount']}
+                            label={t('ui.expense_editor.common_total')}
+                          >
                             <InputNumber step={0.01} precision={2} style={{ width: '100%' }} />
                           </Form.Item>
-                          <Form.Item className="common-share-members" name={[field.name, 'participant_ids']} label="参与成员">
+                          <Form.Item
+                            className="common-share-members"
+                            name={[field.name, 'participant_ids']}
+                            label={t('ui.expense_editor.participants')}
+                          >
                             <Select
                               mode="multiple"
-                              placeholder="选择参与成员"
-                              options={members.map((member) => ({ value: member.id, label: member.name }))}
+                              placeholder={t('ui.expense_editor.participants_placeholder')}
+                              options={memberOptions}
                               popupRender={(menu) => (
                                 <>
                                   <div className="select-popup-action-bar" onMouseDown={(event) => event.preventDefault()}>
@@ -709,7 +752,7 @@ export function ExpenseEditorModal({
                                       disabled={allMemberIds.length === 0}
                                       onClick={() => updateCommonShareParticipants(field.name, allMemberIds)}
                                     >
-                                      全选
+                                      {t('ui.common.select_all')}
                                     </Button>
                                   </div>
                                   {menu}
@@ -741,11 +784,11 @@ export function ExpenseEditorModal({
 
                             return (
                               <div className="stack-tight">
-                                <Typography.Text type="secondary">权重设置</Typography.Text>
+                                <Typography.Text type="secondary">{t('ui.expense_editor.weight_settings')}</Typography.Text>
                                 {participantIds.map((memberId: number, index: number) => (
                                   <div key={memberId} className="weight-row">
                                     <Typography.Text className="weight-name">
-                                      {memberNameMap.get(memberId) ?? `成员 ${memberId}`}
+                                      {memberNameMap.get(memberId) ?? formatMemberFallback(memberId)}
                                     </Typography.Text>
                                     <Form.Item
                                       name={[field.name, 'participant_weights', index, 'member_id']}
@@ -772,8 +815,10 @@ export function ExpenseEditorModal({
                         </Form.Item>
                       </div>
                     ))}
-                    <Button onClick={() => add({ amount: undefined, participant_ids: [], participant_weights: [], source_items: [] })}>
-                      添加公摊
+                    <Button
+                      onClick={() => add({ amount: undefined, participant_ids: [], participant_weights: [], source_items: [] })}
+                    >
+                      {t('ui.receipt.create_common')}
                     </Button>
                   </div>
                 )}
@@ -784,20 +829,20 @@ export function ExpenseEditorModal({
           <div className="summary-section">
             <div className="summary-bar">
               <div>
-                <Typography.Text type="secondary">自动汇总总额</Typography.Text>
+                <Typography.Text type="secondary">{t('ui.expense_editor.summary_total')}</Typography.Text>
                 <Typography.Title level={4} style={{ margin: 0 }}>
                   {formatCents(sharePreview.totalAmountCents)} {ledgerCurrency}
                 </Typography.Title>
                 {watchedPayerMode === 'multi' ? (
                   <Typography.Text type={multiPayerMismatch ? 'danger' : 'secondary'}>
-                    付款合计：{formatCents(multiPayerTotalCents)} {ledgerCurrency}
+                    {t('ui.expense_editor.payer_total', { amount: `${formatCents(multiPayerTotalCents)} ${ledgerCurrency}` })}
                   </Typography.Text>
                 ) : null}
               </div>
               <div className="detail-list detail-list-inline">
                 {sharePreview.shares.map((share) => (
                   <span key={share.member_id} className="detail-pill">
-                    {memberNameMap.get(share.member_id) ?? `成员 ${share.member_id}`}
+                    {memberNameMap.get(share.member_id) ?? formatMemberFallback(share.member_id)}
                     <strong>{formatCents(share.amount_cents)}</strong>
                   </span>
                 ))}
@@ -806,10 +851,10 @@ export function ExpenseEditorModal({
           </div>
 
           {sharePreviewError ? <Alert type="error" message={sharePreviewError} /> : null}
-          {multiPayerMismatch ? <Alert type="error" message="多付款人的付款合计必须与分摊合计一致。" /> : null}
+          {multiPayerMismatch ? <Alert type="error" message={t('ui.expense_editor.multi_payer_total_mismatch')} /> : null}
 
           <div className="stack">
-            <Typography.Title level={5}>票据</Typography.Title>
+            <Typography.Title level={5}>{t('ui.expense_detail.attachments')}</Typography.Title>
             <input
               id="expense-upload-input"
               type="file"
@@ -827,26 +872,26 @@ export function ExpenseEditorModal({
             {selectedAttachment ? (
               <Space wrap>
                 <Button type="primary" onClick={() => setParseAssistantOpen(true)} disabled={deleteReceiptMutation.isPending}>
-                  解析
+                  {t('ui.receipt.parse_title')}
                 </Button>
                 <Button href={buildAttachmentFileUrl(ledgerId, selectedAttachment.id)} target="_blank">
-                  查看票据
+                  {t('ui.common.view_receipt')}
                 </Button>
                 <Popconfirm
-                  title="删除这张票据？"
-                  description="删除后当前账单会解除绑定。"
-                  okText="删除"
-                  cancelText="取消"
+                  title={t('ui.expense_editor.delete_receipt_title')}
+                  description={t('ui.expense_editor.delete_receipt_description')}
+                  okText={t('ui.common.delete')}
+                  cancelText={t('ui.common.cancel')}
                   onConfirm={() => deleteReceiptMutation.mutate(selectedAttachment.id)}
                 >
                   <Button danger loading={deleteReceiptMutation.isPending}>
-                    删除票据
+                    {t('ui.expense_editor.delete_receipt')}
                   </Button>
                 </Popconfirm>
               </Space>
             ) : (
               <Button loading={uploadMutation.isPending} onClick={() => document.getElementById('expense-upload-input')?.click()}>
-                上传票据
+                {t('ui.expense_editor.upload_receipt')}
               </Button>
             )}
 
@@ -855,26 +900,30 @@ export function ExpenseEditorModal({
                 type="info"
                 message={
                   <span className="receipt-bound-file-name" title={selectedAttachment.file_name}>
-                    {`已绑定票据：${selectedAttachment.file_name}`}
+                    {t('ui.expense_editor.receipt_bound_message', { file_name: selectedAttachment.file_name })}
                   </span>
                 }
-                description={selectedJob?.status === 'done' ? '解析结果已可用于分配到分摊或公摊。' : '当前仅上传并绑定了票据，尚未开始解析。'}
+                description={
+                  selectedJob?.status === 'done'
+                    ? t('ui.expense_editor.receipt_bound_parsed')
+                    : t('ui.expense_editor.receipt_bound_unparsed')
+                }
               />
             ) : (
-              <Typography.Text type="secondary">不上传票据也可以直接记账。</Typography.Text>
+              <Typography.Text type="secondary">{t('ui.expense_editor.receipt_optional_hint')}</Typography.Text>
             )}
           </div>
 
           <Space className="modal-actions">
             {!initialExpense ? (
               <Button loading={saveDraftMutation.isPending} onClick={() => saveDraftMutation.mutate(form.getFieldsValue(true))}>
-                保存草稿
+                {t('ui.expense_editor.save_draft')}
               </Button>
             ) : null}
             <Button type="primary" htmlType="submit" loading={saveMutation.isPending}>
-              {initialExpense ? '保存修改' : '创建账单'}
+              {initialExpense ? t('ui.expense_editor.update_action') : t('ui.expense_editor.create_action')}
             </Button>
-            <Button onClick={onClose}>取消</Button>
+            <Button onClick={onClose}>{t('ui.common.cancel')}</Button>
           </Space>
         </Form>
       </Modal>

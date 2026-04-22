@@ -13,7 +13,15 @@ import type {
   SettlementBatch,
   UserOption,
 } from '../../api/types';
-import { formatDateTime, formatUserLabel } from '../../app/format';
+import {
+  formatAccessRole,
+  formatDateTime,
+  formatMemberFallback,
+  formatSettlementBatchStatus,
+  formatSettlementMode,
+  formatUserLabel,
+} from '../../app/format';
+import { useI18n } from '../../i18n';
 import { MobileBalancesCard } from '../components/MobileFinanceCards';
 import { MobilePage } from '../components/MobilePage';
 import { useMobileBack, useMobileNavigate } from '../navigation';
@@ -81,6 +89,7 @@ function normalizeInitialValues(currentUserId: number, initialLedger?: Ledger | 
 }
 
 export function MobileLedgerFormPage({ currentUserId, mode = 'settings' }: MobileLedgerFormPageProps) {
+  const { t } = useI18n();
   const { ledgerId } = useParams();
   const navigate = useMobileNavigate();
   const goBackAfterSave = useMobileBack(ledgerId ? `/mobile/ledgers/${ledgerId}` : '/mobile/ledgers');
@@ -184,7 +193,7 @@ export function MobileLedgerFormPage({ currentUserId, mode = 'settings' }: Mobil
       return api.post<Ledger>('/ledgers', payload);
     },
     onSuccess: async () => {
-      message.success(ledger ? '账本已更新' : '账本已创建');
+      message.success(ledger ? t('ui.ledgers.update_success') : t('ui.ledgers.create_success'));
       await queryClient.invalidateQueries({ queryKey: ['ledgers'] });
       if (ledgerId) {
         await queryClient.invalidateQueries({ queryKey: ['ledger', ledgerId] });
@@ -192,7 +201,7 @@ export function MobileLedgerFormPage({ currentUserId, mode = 'settings' }: Mobil
       goBackAfterSave();
     },
     onError: (error) => {
-      message.error(error instanceof Error ? error.message : '保存账本失败');
+      message.error(error instanceof Error ? error.message : t('ui.common.loading_failed'));
     },
   });
 
@@ -218,15 +227,15 @@ export function MobileLedgerFormPage({ currentUserId, mode = 'settings' }: Mobil
   const settlementCycleOptions =
     settlementMode === 'scheduled'
       ? [
-          { value: 'weekly', label: '每周' },
-          { value: 'monthly', label: '每月' },
+          { value: 'weekly', label: t('ui.ledgers.settlement_cycle_weekly') },
+          { value: 'monthly', label: t('ui.ledgers.settlement_cycle_monthly') },
         ]
-      : [{ value: 'manual', label: '手动' }];
+      : [{ value: 'manual', label: t('ui.ledgers.settlement_cycle_manual') }];
 
   if (mode === 'manage') {
     return (
       <MobilePage
-        title="账本管理"
+        title={t('ui.mobile_ledger_form.manage_title')}
         subtitle={ledger?.name ?? ''}
         leftMode="back"
         backFallback={ledgerId ? `/mobile/ledgers/${ledgerId}` : '/mobile/ledgers'}
@@ -234,59 +243,63 @@ export function MobileLedgerFormPage({ currentUserId, mode = 'settings' }: Mobil
         {ledgerQuery.isLoading || membersQuery.isLoading || balancesQuery.isLoading || expensesQuery.isLoading || batchesQuery.isLoading ? (
           <div className="mobile-stack">
             <section className="mobile-surface-card mobile-panel">
-              <Typography.Text type="secondary">正在加载账本管理信息...</Typography.Text>
+              <Typography.Text type="secondary">{t('ui.mobile_ledger_form.manage_loading')}</Typography.Text>
             </section>
           </div>
         ) : ledgerQuery.isError ? (
           <div className="mobile-stack">
             <section className="mobile-surface-card mobile-panel">
-              <Alert type="error" message={ledgerQuery.error instanceof Error ? ledgerQuery.error.message : '加载账本失败'} />
+              <Alert type="error" message={ledgerQuery.error instanceof Error ? ledgerQuery.error.message : t('ui.common.loading_failed')} />
             </section>
           </div>
         ) : (
           <div className="mobile-stack">
             {canManageMembers ? (
               <section className="mobile-surface-card mobile-panel mobile-stack compact">
-                <div className="mobile-section-header">
-                  <div className="mobile-card-title">成员</div>
+                <div className="mobile-section-header mobile-ledger-manage-members-header">
+                  <div className="mobile-card-title">{t('ui.members.title')}</div>
                   <Button type="primary" onClick={() => navigate(`/mobile/ledgers/${ledgerId}/members/new`)}>
-                    添加成员
+                    {t('ui.members.add')}
                   </Button>
                 </div>
                 {(membersQuery.data ?? []).length > 0 ? (
                   <div className="mobile-stack compact">
-                    {(membersQuery.data ?? []).map((member) => (
-                      <button
-                        key={member.id}
-                        type="button"
-                        className="mobile-simple-row"
-                        onClick={() => navigate(`/mobile/ledgers/${ledgerId}/members/${member.id}/edit`)}
-                      >
-                        <div className="mobile-simple-row-main">
-                          <div className="mobile-simple-row-title">{member.name}</div>
-                          <div className="mobile-simple-row-caption">
-                            {member.linked_user_id
-                              ? formatUserLabel(
-                                  userOptionsQuery.data?.find((option) => option.id === member.linked_user_id)?.username ??
-                                    `用户 ${member.linked_user_id}`,
-                                  userOptionsQuery.data?.find((option) => option.id === member.linked_user_id)?.email ?? null,
-                                )
-                              : '未关联系统用户'}
+                    {(membersQuery.data ?? []).map((member) => {
+                      const linkedUser = userOptionsQuery.data?.find((option) => option.id === member.linked_user_id);
+
+                      return (
+                        <button
+                          key={member.id}
+                          type="button"
+                          className="mobile-simple-row"
+                          onClick={() => navigate(`/mobile/ledgers/${ledgerId}/members/${member.id}/edit`)}
+                        >
+                          <div className="mobile-simple-row-main">
+                            <div className="mobile-simple-row-title">{member.name}</div>
+                            <div className="mobile-simple-row-caption">
+                              {linkedUser
+                                ? formatUserLabel(linkedUser.username, linkedUser.email)
+                                : member.linked_user_id
+                                  ? formatMemberFallback(member.linked_user_id)
+                                  : t('ui.members.no_linked_user')}
+                            </div>
                           </div>
-                        </div>
-                        <Tag color={member.is_active ? 'green' : 'default'}>{member.is_active ? '启用' : '停用'}</Tag>
-                      </button>
-                    ))}
+                          <Tag color={member.is_active ? 'green' : 'default'}>
+                            {member.is_active ? t('ui.common.status_active') : t('ui.common.status_inactive')}
+                          </Tag>
+                        </button>
+                      );
+                    })}
                   </div>
                 ) : (
-                  <Typography.Text type="secondary">当前还没有成员。</Typography.Text>
+                  <Typography.Text type="secondary">{t('ui.mobile_ledger_form.members_empty')}</Typography.Text>
                 )}
               </section>
             ) : null}
 
             {(balancesQuery.data ?? []).length > 0 ? (
               <MobileBalancesCard
-                title="当前余额"
+                title={t('ui.ledger_manage.balances_title')}
                 balances={balancesQuery.data ?? []}
                 onRowClick={(balance) =>
                   navigate(`/mobile/ledgers/${ledgerId}/related-expenses`, {
@@ -301,13 +314,13 @@ export function MobileLedgerFormPage({ currentUserId, mode = 'settings' }: Mobil
               />
             ) : (
               <section className="mobile-surface-card mobile-panel mobile-stack compact">
-                <div className="mobile-card-title">当前余额</div>
-                <Typography.Text type="secondary">暂无余额数据。</Typography.Text>
+                <div className="mobile-card-title">{t('ui.ledger_manage.balances_title')}</div>
+                <Typography.Text type="secondary">{t('ui.mobile_ledger_form.balances_empty')}</Typography.Text>
               </section>
             )}
 
             <section className="mobile-surface-card mobile-panel mobile-stack compact">
-              <div className="mobile-card-title">结算历史</div>
+              <div className="mobile-card-title">{t('ui.ledger_manage.settlements_title')}</div>
               {visibleBatches.length > 0 ? (
                 <div className="mobile-stack compact">
                   {visibleBatches.map((batch) => (
@@ -320,15 +333,20 @@ export function MobileLedgerFormPage({ currentUserId, mode = 'settings' }: Mobil
                         <div className="mobile-simple-row-main">
                           <div className="mobile-simple-row-title">{formatDateTime(batch.confirmed_at ?? batch.created_at)}</div>
                           <div className="mobile-simple-row-caption">{getBatchExpenseRangeText(batch, expenseMap)}</div>
-                          <div className="mobile-simple-row-caption">{`${batch.expense_ids.length} 笔账单`}</div>
+                          <div className="mobile-simple-row-caption">
+                            {t('ui.mobile_ledger_form.settlement_batch_summary', {
+                              count: batch.expense_ids.length,
+                              mode: formatSettlementMode(batch.mode),
+                            })}
+                          </div>
                         </div>
-                        <Tag color="green">{batch.status}</Tag>
+                        <Tag color="green">{formatSettlementBatchStatus(batch.status)}</Tag>
                       </button>
                     </div>
                   ))}
                 </div>
               ) : (
-                <Typography.Text type="secondary">还没有结算记录。</Typography.Text>
+                <Typography.Text type="secondary">{t('ui.mobile_ledger_form.settlements_empty')}</Typography.Text>
               )}
             </section>
           </div>
@@ -339,54 +357,66 @@ export function MobileLedgerFormPage({ currentUserId, mode = 'settings' }: Mobil
 
   return (
     <MobilePage
-      title={ledger ? '账本设置' : '创建账本'}
+      title={ledger ? t('ui.ledgers.settings_title') : t('ui.ledgers.create_title')}
       subtitle={ledger?.name ?? ''}
       leftMode="back"
       backFallback={ledgerId ? `/mobile/ledgers/${ledgerId}` : '/mobile/ledgers'}
       stickyFooter={
         <Button type="primary" block loading={saveMutation.isPending} onClick={() => form.submit()}>
-          保存设置
+          {ledger ? t('ui.common.save_changes') : t('ui.ledgers.create')}
         </Button>
       }
     >
       {ledgerQuery.isLoading && isEditing ? (
         <div className="mobile-stack">
           <section className="mobile-surface-card mobile-panel">
-            <Typography.Text type="secondary">正在加载账本设置...</Typography.Text>
+            <Typography.Text type="secondary">{t('ui.mobile_ledger_form.settings_loading')}</Typography.Text>
           </section>
         </div>
       ) : ledgerQuery.isError ? (
         <div className="mobile-stack">
           <section className="mobile-surface-card mobile-panel">
-            <Alert type="error" message={ledgerQuery.error instanceof Error ? ledgerQuery.error.message : '加载账本失败'} />
+            <Alert type="error" message={ledgerQuery.error instanceof Error ? ledgerQuery.error.message : t('ui.common.loading_failed')} />
           </section>
         </div>
       ) : (
         <Form form={form} layout="vertical" onFinish={(values) => saveMutation.mutate(values)}>
           <div className="mobile-stack">
             <section className="mobile-surface-card mobile-panel mobile-stack compact">
-              <Form.Item label="账本名称" name="name" rules={[{ required: true, message: '请输入账本名称' }]}>
+              <Form.Item label={t('ui.ledgers.name')} name="name" rules={[{ required: true, message: t('ui.ledgers.name_required') }]}>
                 <Input size="large" />
               </Form.Item>
-              <Form.Item label="币种" name="currency" rules={[{ required: true, message: '请输入币种' }]}>
-                <Input size="large" placeholder="例如 CNY / USD / EUR" />
+              <Form.Item label={t('ui.common.currency')} name="currency" rules={[{ required: true, message: t('ui.ledgers.currency_required') }]}>
+                <Input size="large" placeholder={t('ui.ledgers.currency_placeholder')} />
               </Form.Item>
-              <Form.Item label="结算模式" name="settlement_mode" rules={[{ required: true, message: '请选择结算模式' }]}>
+              <Form.Item
+                label={t('ui.ledgers.settlement_mode')}
+                name="settlement_mode"
+                rules={[{ required: true, message: t('ui.ledgers.settlement_mode_required') }]}
+              >
                 <Select
                   size="large"
                   options={[
-                    { value: 'manual', label: '手动' },
-                    { value: 'scheduled', label: '定时' },
+                    { value: 'manual', label: t('ui.ledgers.settlement_cycle_manual') },
+                    { value: 'scheduled', label: t('ui.ledgers.settlement_mode_scheduled') },
                   ]}
                 />
               </Form.Item>
-              <Form.Item label="结算周期" name="settlement_cycle" rules={[{ required: true, message: '请选择结算周期' }]}>
+              <Form.Item
+                label={t('ui.ledgers.settlement_cycle')}
+                name="settlement_cycle"
+                rules={[{ required: true, message: t('ui.ledgers.settlement_cycle_required') }]}
+              >
                 <Select size="large" disabled={settlementMode === 'manual'} options={settlementCycleOptions} />
               </Form.Item>
               <Form.Item
-                label={settlementCycle === 'weekly' ? '每周第几天' : '每月第几天'}
+                label={
+                  settlementCycle === 'weekly'
+                    ? t('ui.ledgers.weekly_settlement_day')
+                    : t('ui.ledgers.monthly_settlement_day')
+                }
                 name="settlement_day"
-                rules={settlementMode === 'scheduled' ? [{ required: true, message: '请填写结算日' }] : []}
+                rules={settlementMode === 'scheduled' ? [{ required: true, message: t('ui.ledgers.settlement_day_required') }] : []}
               >
                 <InputNumber
                   min={1}
@@ -399,14 +429,14 @@ export function MobileLedgerFormPage({ currentUserId, mode = 'settings' }: Mobil
             </section>
 
             <section className="mobile-surface-card mobile-panel mobile-stack compact">
-              <div className="mobile-card-title">草稿自动清理</div>
-              <Form.Item label="启用自动删除草稿" name="draft_auto_cleanup_enabled" valuePropName="checked">
+              <div className="mobile-card-title">{t('ui.ledgers.auto_cleanup')}</div>
+              <Form.Item label={t('ui.mobile_ledger_form.auto_cleanup_enabled')} name="draft_auto_cleanup_enabled" valuePropName="checked">
                 <Switch />
               </Form.Item>
               <Form.Item
-                label="过期时长（小时）"
+                label={t('ui.ledgers.draft_expiry_hours')}
                 name="draft_expiry_hours"
-                rules={[{ required: true, message: '请填写草稿过期时长' }]}
+                rules={[{ required: true, message: t('ui.ledgers.draft_expiry_required') }]}
               >
                 <InputNumber min={1} max={24 * 30} style={{ width: '100%' }} size="large" />
               </Form.Item>
@@ -414,9 +444,16 @@ export function MobileLedgerFormPage({ currentUserId, mode = 'settings' }: Mobil
 
             <section className="mobile-surface-card mobile-panel mobile-stack compact">
               <div className="mobile-section-header">
-                <div className="mobile-card-title">可见用户</div>
-                <Button onClick={() => form.setFieldValue('visible_users', [...(form.getFieldValue('visible_users') ?? []), { user_id: undefined, access_role: 'viewer' }])}>
-                  添加用户
+                <div className="mobile-card-title">{t('ui.mobile_ledger_form.visible_users_title')}</div>
+                <Button
+                  onClick={() =>
+                    form.setFieldValue('visible_users', [
+                      ...(form.getFieldValue('visible_users') ?? []),
+                      { user_id: undefined, access_role: 'viewer' },
+                    ])
+                  }
+                >
+                  {t('ui.ledgers.add_visible_user')}
                 </Button>
               </div>
 
@@ -454,36 +491,36 @@ export function MobileLedgerFormPage({ currentUserId, mode = 'settings' }: Mobil
                       return (
                         <div key={field.key} className="mobile-subcard mobile-stack compact">
                           <Form.Item
-                            label="用户"
+                            label={t('ui.users.username')}
                             name={[field.name, 'user_id']}
-                            rules={[{ required: true, message: '请选择用户' }]}
+                            rules={[{ required: true, message: t('ui.ledgers.visible_user_required') }]}
                           >
                             <Select size="large" disabled={isLockedRow} options={selectableUsers} />
                           </Form.Item>
                           <Form.Item
-                            label="权限"
+                            label={t('ui.common.role')}
                             name={[field.name, 'access_role']}
-                            rules={[{ required: true, message: '请选择权限' }]}
+                            rules={[{ required: true, message: t('ui.ledgers.access_role_required') }]}
                           >
                             <Select
                               size="large"
                               disabled={isLockedRow}
                               options={[
-                                { value: 'viewer', label: 'viewer' },
-                                { value: 'editor', label: 'editor' },
+                                { value: 'viewer', label: formatAccessRole('viewer') },
+                                { value: 'editor', label: formatAccessRole('editor') },
                                 ...(canAssignManagerRole || rowAccessRole === 'manager'
-                                  ? [{ value: 'manager', label: 'manager' }]
+                                  ? [{ value: 'manager', label: formatAccessRole('manager') }]
                                   : []),
                               ]}
                             />
                           </Form.Item>
                           {isOwnerRow ? (
-                            <Tag color="blue">创建者</Tag>
+                            <Tag color="blue">{t('ui.ledgers.creator_fixed_manager')}</Tag>
                           ) : isProtectedManagerRow ? (
-                            <Tag>当前角色不可编辑此用户</Tag>
+                            <Tag>{t('ui.ledgers.manager_locked_note')}</Tag>
                           ) : (
                             <Button danger onClick={() => remove(field.name)}>
-                              移除用户
+                              {t('ui.common.remove')}
                             </Button>
                           )}
                         </div>

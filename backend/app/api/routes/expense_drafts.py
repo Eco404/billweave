@@ -1,6 +1,7 @@
 from fastapi import APIRouter
 
 from backend.app.api.deps import CurrentUser, DBSession
+from backend.app.core.messages import build_message
 from backend.app.models.enums import AccessRole
 from backend.app.schemas.common import MessageResponse
 from backend.app.schemas.expense_draft import ExpenseDraftRead, ExpenseDraftUpsert
@@ -65,4 +66,4 @@ def remove_expense_draft(
 ) -> MessageResponse:
     require_ledger_role(db, current_user, ledger_id, AccessRole.EDITOR)
     delete_expense_draft(db, ledger_id, draft_id)
-    return MessageResponse(message="账单草稿已删除。")
+    return MessageResponse(message=build_message("message.expense_draft.deleted"))

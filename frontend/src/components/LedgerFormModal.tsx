@@ -3,8 +3,9 @@ import { useMutation } from '@tanstack/react-query';
 import { Button, Form, Input, InputNumber, Modal, Select, Space, Switch, Tag, message } from 'antd';
 
 import { api } from '../api/client';
-import { formatUserLabel } from '../app/format';
+import { formatAccessRole, formatUserLabel } from '../app/format';
 import type { AccessRole, Ledger, UserOption } from '../api/types';
+import { useI18n } from '../i18n';
 
 interface LedgerFormValues {
   name: string;
@@ -80,6 +81,7 @@ export function LedgerFormModal({
   onClose,
   onSaved,
 }: LedgerFormModalProps) {
+  const { t } = useI18n();
   const [form] = Form.useForm<LedgerFormValues>();
   const settlementMode = Form.useWatch('settlement_mode', form);
   const settlementCycle = Form.useWatch('settlement_cycle', form);
@@ -140,7 +142,7 @@ export function LedgerFormModal({
       return api.post<Ledger>('/ledgers', payload);
     },
     onSuccess: async () => {
-      message.success(initialLedger ? '账本已更新' : '账本已创建');
+      message.success(initialLedger ? t('ui.ledgers.update_success') : t('ui.ledgers.create_success'));
       await onSaved();
       onClose();
     },
@@ -149,15 +151,15 @@ export function LedgerFormModal({
   const settlementCycleOptions =
     settlementMode === 'scheduled'
       ? [
-          { value: 'weekly', label: '每周' },
-          { value: 'monthly', label: '每月' },
+          { value: 'weekly', label: t('ui.ledgers.settlement_cycle_weekly') },
+          { value: 'monthly', label: t('ui.ledgers.settlement_cycle_monthly') },
         ]
-      : [{ value: 'manual', label: '手动' }];
+      : [{ value: 'manual', label: t('ui.ledgers.settlement_cycle_manual') }];
 
   return (
     <Modal
       open={open}
-      title={initialLedger ? '账本设置' : '创建账本'}
+      title={initialLedger ? t('ui.ledgers.settings_title') : t('ui.ledgers.create_title')}
       onCancel={onClose}
       footer={null}
       width={760}
@@ -166,35 +168,51 @@ export function LedgerFormModal({
     >
       <Form form={form} layout="vertical" onFinish={(values) => saveMutation.mutate(values)}>
         <div className="grid-two">
-          <Form.Item label="账本名称" name="name" rules={[{ required: true, message: '请输入账本名称' }]}>
+          <Form.Item
+            label={t('ui.ledgers.name')}
+            name="name"
+            rules={[{ required: true, message: t('ui.ledgers.name_required') }]}
+          >
             <Input />
           </Form.Item>
-          <Form.Item label="币种" name="currency" rules={[{ required: true, message: '请输入币种' }]}>
-            <Input placeholder="例如 CNY / USD" />
+          <Form.Item
+            label={t('ui.common.currency')}
+            name="currency"
+            rules={[{ required: true, message: t('ui.ledgers.currency_required') }]}
+          >
+            <Input placeholder={t('ui.ledgers.currency_placeholder')} />
           </Form.Item>
           <Form.Item
-            label="结算模式"
+            label={t('ui.ledgers.settlement_mode')}
             name="settlement_mode"
-            rules={[{ required: true, message: '请选择结算模式' }]}
+            rules={[{ required: true, message: t('ui.ledgers.settlement_mode_required') }]}
           >
             <Select
               options={[
-                { value: 'manual', label: '手动' },
-                { value: 'scheduled', label: '定时' },
+                { value: 'manual', label: t('ui.ledgers.settlement_cycle_manual') },
+                { value: 'scheduled', label: t('ui.ledgers.settlement_mode_scheduled') },
               ]}
             />
           </Form.Item>
           <Form.Item
-            label="结算周期"
+            label={t('ui.ledgers.settlement_cycle')}
             name="settlement_cycle"
-            rules={[{ required: true, message: '请选择结算周期' }]}
+            rules={[{ required: true, message: t('ui.ledgers.settlement_cycle_required') }]}
           >
             <Select disabled={settlementMode === 'manual'} options={settlementCycleOptions} />
           </Form.Item>
           <Form.Item
-            label={settlementCycle === 'weekly' ? '每周第几天' : '每月第几天'}
+            label={
+              settlementCycle === 'weekly'
+                ? t('ui.ledgers.weekly_settlement_day')
+                : t('ui.ledgers.monthly_settlement_day')
+            }
             name="settlement_day"
-            rules={settlementMode === 'scheduled' ? [{ required: true, message: '请填写结算日' }] : []}
+            rules={
+              settlementMode === 'scheduled'
+                ? [{ required: true, message: t('ui.ledgers.settlement_day_required') }]
+                : []
+            }
           >
             <InputNumber
               min={1}
@@ -206,13 +224,13 @@ export function LedgerFormModal({
         </div>
 
         <div className="grid-two">
-          <Form.Item label="自动删除草稿" name="draft_auto_cleanup_enabled" valuePropName="checked">
+          <Form.Item label={t('ui.ledgers.auto_cleanup')} name="draft_auto_cleanup_enabled" valuePropName="checked">
             <Switch />
           </Form.Item>
           <Form.Item
-            label="草稿过期时长（小时）"
+            label={t('ui.ledgers.draft_expiry_hours')}
             name="draft_expiry_hours"
-            rules={[{ required: true, message: '请填写草稿过期时长' }]}
+            rules={[{ required: true, message: t('ui.ledgers.draft_expiry_required') }]}
           >
             <InputNumber min={1} max={24 * 30} style={{ width: '100%' }} />
           </Form.Item>
@@ -255,53 +273,53 @@ export function LedgerFormModal({
                 return (
                   <div key={field.key} className="inline-form-row">
                     <Form.Item
-                      label="用户"
+                      label={t('ui.users.username')}
                       name={[field.name, 'user_id']}
-                      rules={[{ required: true, message: '请选择用户' }]}
+                      rules={[{ required: true, message: t('ui.ledgers.visible_user_required') }]}
                     >
                       <Select disabled={isLockedRow} style={{ width: 280 }} options={selectableUsers} />
                     </Form.Item>
                     <Form.Item
-                      label="权限"
+                      label={t('ui.common.role')}
                       name={[field.name, 'access_role']}
-                      rules={[{ required: true, message: '请选择权限' }]}
+                      rules={[{ required: true, message: t('ui.ledgers.access_role_required') }]}
                     >
                       <Select
                         disabled={isLockedRow}
                         style={{ width: 140 }}
                         options={[
-                          { value: 'viewer', label: 'viewer' },
-                          { value: 'editor', label: 'editor' },
-                          ...(canAssignManagerRole ? [{ value: 'manager', label: 'manager' }] : []),
+                          { value: 'viewer', label: formatAccessRole('viewer') },
+                          { value: 'editor', label: formatAccessRole('editor') },
+                          ...(canAssignManagerRole ? [{ value: 'manager', label: formatAccessRole('manager') }] : []),
                         ]}
                       />
                     </Form.Item>
                     {isOwnerRow ? (
                       <div className="fixed-access-note">
-                        <Tag color="blue">创建者固定为 manager</Tag>
+                        <Tag color="blue">{t('ui.ledgers.creator_fixed_manager')}</Tag>
                       </div>
                     ) : isProtectedManagerRow ? (
                       <div className="fixed-access-note">
-                        <Tag color="blue">manager 不能编辑自己或其他 manager</Tag>
+                        <Tag color="blue">{t('ui.ledgers.manager_locked_note')}</Tag>
                       </div>
                     ) : (
                       <Button className="inline-row-button" onClick={() => remove(field.name)}>
-                        移除
+                        {t('ui.common.remove')}
                       </Button>
                     )}
                   </div>
                 );
               })}
-              <Button onClick={() => add({ access_role: 'viewer' })}>添加可见用户</Button>
+              <Button onClick={() => add({ access_role: 'viewer' })}>{t('ui.ledgers.add_visible_user')}</Button>
             </div>
           )}
         </Form.List>
 
         <Space className="modal-actions">
           <Button type="primary" htmlType="submit" loading={saveMutation.isPending}>
-            {initialLedger ? '保存修改' : '创建账本'}
+            {initialLedger ? t('ui.common.save_changes') : t('ui.ledgers.create')}
           </Button>
-          <Button onClick={onClose}>取消</Button>
+          <Button onClick={onClose}>{t('ui.common.cancel')}</Button>
         </Space>
       </Form>
     </Modal>

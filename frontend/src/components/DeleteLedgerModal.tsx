@@ -4,6 +4,7 @@ import { Alert, Button, Form, Input, Modal, Space, message } from 'antd';
 
 import { api } from '../api/client';
 import type { Ledger } from '../api/types';
+import { useI18n } from '../i18n';
 
 interface DeleteLedgerModalProps {
   open: boolean;
@@ -17,6 +18,7 @@ interface DeleteLedgerFormValues {
 }
 
 export function DeleteLedgerModal({ open, ledger, onClose, onDeleted }: DeleteLedgerModalProps) {
+  const { t } = useI18n();
   const [form] = Form.useForm<DeleteLedgerFormValues>();
 
   useEffect(() => {
@@ -28,50 +30,47 @@ export function DeleteLedgerModal({ open, ledger, onClose, onDeleted }: DeleteLe
   const deleteMutation = useMutation({
     mutationFn: async (values: DeleteLedgerFormValues) => {
       if (!ledger) {
-        throw new Error('账本不存在');
+        throw new Error(t('ui.ledgers.not_found'));
       }
       if (values.ledgerName.trim() !== ledger.name) {
-        throw new Error('输入的账本名称不匹配');
+        throw new Error(t('ui.ledgers.delete_name_mismatch'));
       }
-      return api.delete<{ message: string }>(`/ledgers/${ledger.id}`);
+      return api.delete(`/ledgers/${ledger.id}`);
     },
     onSuccess: async () => {
-      message.success('账本已删除');
+      message.success(t('ui.ledgers.delete_success'));
       await onDeleted();
       onClose();
     },
     onError: (error) => {
-      message.error(error instanceof Error ? error.message : '删除账本失败');
+      message.error(error instanceof Error ? error.message : t('ui.ledgers.delete_failed'));
     },
   });
 
   return (
     <Modal
       open={open}
-      title={ledger ? `删除账本：${ledger.name}` : '删除账本'}
+      title={ledger ? t('ui.ledgers.delete_title_with_name', { name: ledger.name }) : t('ui.ledgers.delete_title')}
       onCancel={onClose}
       footer={null}
       wrapClassName="billweave-modal"
       destroyOnHidden
     >
       <div className="stack">
-        <Alert
-          type="warning"
-          message="删除后会一并删除该账本下的账单、成员、结算批次以及所有存储票据，且无法恢复。"
-        />
+        <Alert type="warning" message={t('ui.ledgers.delete_warning')} />
         <Form form={form} layout="vertical" onFinish={(values) => deleteMutation.mutate(values)}>
           <Form.Item
-            label="请输入账本名称确认删除"
+            label={t('ui.ledgers.delete_input_label')}
             name="ledgerName"
-            rules={[{ required: true, message: '请输入账本名称' }]}
+            rules={[{ required: true, message: t('ui.ledgers.name_required') }]}
           >
             <Input placeholder={ledger?.name ?? ''} />
           </Form.Item>
           <Space className="modal-actions">
             <Button type="primary" danger htmlType="submit" loading={deleteMutation.isPending}>
-              确认删除
+              {t('ui.ledgers.delete_confirm_action')}
             </Button>
-            <Button onClick={onClose}>取消</Button>
+            <Button onClick={onClose}>{t('ui.common.cancel')}</Button>
           </Space>
         </Form>
       </div>

@@ -3,7 +3,9 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button, Card, Form, Input, Select, Space, Switch, Table, Tag, message } from 'antd';
 
 import { api } from '../api/client';
+import { formatAccessRole, formatPermissionGroup } from '../app/format';
 import type { PermissionGroup, User, UserManagedLedger } from '../api/types';
+import { useI18n } from '../i18n';
 
 interface EditUserValues {
   username: string;
@@ -20,6 +22,7 @@ interface UserEditFormProps {
 }
 
 export function UserEditModal({ user, canAssignAdmin, onClose }: UserEditFormProps) {
+  const { t } = useI18n();
   const queryClient = useQueryClient();
   const [form] = Form.useForm<EditUserValues>();
   const userLedgersQuery = useQuery({
@@ -40,7 +43,7 @@ export function UserEditModal({ user, canAssignAdmin, onClose }: UserEditFormPro
       is_active: user.is_active,
       permission_group: user.permission_group,
     });
-  }, [form, open, user]);
+  }, [form, user]);
 
   const editMutation = useMutation({
     mutationFn: (values: EditUserValues) =>
@@ -52,7 +55,7 @@ export function UserEditModal({ user, canAssignAdmin, onClose }: UserEditFormPro
         ...(values.password?.trim() ? { password: values.password } : {}),
       }),
     onSuccess: async () => {
-      message.success('用户信息已更新');
+      message.success(t('ui.users.update_success'));
       onClose();
       form.resetFields();
       await queryClient.invalidateQueries({ queryKey: ['users'] });
@@ -60,7 +63,7 @@ export function UserEditModal({ user, canAssignAdmin, onClose }: UserEditFormPro
       await queryClient.invalidateQueries({ queryKey: ['permission-groups'] });
     },
     onError: (error) => {
-      message.error(error instanceof Error ? error.message : '更新用户失败');
+      message.error(error instanceof Error ? error.message : t('ui.users.update_failed'));
     },
   });
 
@@ -76,11 +79,15 @@ export function UserEditModal({ user, canAssignAdmin, onClose }: UserEditFormPro
           editMutation.mutate(values);
         }}
       >
-        <Form.Item label="用户名" name="username" rules={[{ required: true, message: '请输入用户名' }]}>
+        <Form.Item
+          label={t('ui.users.username')}
+          name="username"
+          rules={[{ required: true, message: t('ui.validation.username_required') }]}
+        >
           <Input />
         </Form.Item>
         <Form.Item
-          label="邮箱"
+          label={t('ui.users.email')}
           name="email"
           rules={[
             {
@@ -89,62 +96,70 @@ export function UserEditModal({ user, canAssignAdmin, onClose }: UserEditFormPro
                   return;
                 }
                 if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(value))) {
-                  throw new Error('邮箱格式不正确');
+                  throw new Error(t('ui.validation.email_invalid'));
                 }
               },
             },
           ]}
         >
-          <Input placeholder="可留空" />
+          <Input placeholder={t('ui.settings.email_optional')} />
         </Form.Item>
-        <Form.Item label="新密码" name="password" rules={[{ min: 8, message: '密码至少 8 位' }]}>
-          <Input.Password placeholder="留空则不修改密码" />
+        <Form.Item
+          label={t('ui.users.new_password')}
+          name="password"
+          rules={[{ min: 8, message: t('ui.validation.password_too_short', { min: 8 }) }]}
+        >
+          <Input.Password placeholder={t('ui.users.new_password_placeholder')} />
         </Form.Item>
         {canAssignAdmin ? (
-          <Form.Item label="权限组" name="permission_group" rules={[{ required: true, message: '请选择权限组' }]}>
+          <Form.Item
+            label={t('ui.users.permission_group')}
+            name="permission_group"
+            rules={[{ required: true, message: t('ui.users.permission_group_required') }]}
+          >
             <Select
               options={[
-                { value: 'admin', label: 'admin' },
-                { value: 'user', label: 'user' },
+                { value: 'admin', label: formatPermissionGroup('admin') },
+                { value: 'user', label: formatPermissionGroup('user') },
               ]}
             />
           </Form.Item>
         ) : null}
-        <Form.Item label="启用" name="is_active" valuePropName="checked">
+        <Form.Item label={t('ui.users.enabled')} name="is_active" valuePropName="checked">
           <Switch />
         </Form.Item>
         <Space className="modal-actions">
           <Button type="primary" htmlType="submit" loading={editMutation.isPending}>
-            保存
+            {t('ui.common.save')}
           </Button>
-          <Button onClick={onClose}>取消</Button>
+          <Button onClick={onClose}>{t('ui.common.cancel')}</Button>
         </Space>
       </Form>
 
-      <Card size="small" title="创建的账本">
+      <Card size="small" title={t('ui.users.managed_ledgers')}>
         <Table<UserManagedLedger>
           rowKey="ledger_id"
           size="small"
           loading={userLedgersQuery.isLoading}
           pagination={false}
           dataSource={userLedgersQuery.data ?? []}
-          locale={{ emptyText: '当前没有创建的账本' }}
+          locale={{ emptyText: t('ui.users.no_managed_ledgers') }}
           columns={[
             {
-              title: '账本',
+              title: t('ui.users.ledger_name'),
               dataIndex: 'ledger_name',
             },
             {
-              title: '币种',
+              title: t('ui.common.currency'),
               dataIndex: 'currency',
             },
             {
-              title: '账本权限',
-              render: () => <Tag color="blue">manager</Tag>,
+              title: t('ui.users.ledger_access'),
+              render: (_, record) => <Tag color="blue">{formatAccessRole(record.access_role)}</Tag>,
             },
             {
-              title: '状态',
-              render: () => <Tag color="gold">拥有者</Tag>,
+              title: t('ui.users.status'),
+              render: (_, record) => <Tag color="gold">{record.is_owner ? t('ui.users.owner') : t('ui.users.shared')}</Tag>,
             },
           ]}
         />

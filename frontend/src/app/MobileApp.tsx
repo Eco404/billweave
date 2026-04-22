@@ -1,10 +1,13 @@
 import { Result } from 'antd';
 import { Navigate, Route, Routes } from 'react-router-dom';
 
+import { useI18n } from '../i18n';
 import { MobileShell } from '../mobile/layout/MobileShell';
 import { SessionBootstrap } from './SessionBootstrap';
 
 export default function MobileApp() {
+  const { t } = useI18n();
+
   return (
     <SessionBootstrap>
       {({ user, onLogout }) => (
@@ -14,7 +17,7 @@ export default function MobileApp() {
           <Route path="/mobile/*" element={<MobileShell user={user} onLogout={onLogout} />} />
           <Route path="/m" element={<Navigate to="/mobile/ledgers" replace />} />
           <Route path="/m/*" element={<Navigate to="/mobile/ledgers" replace />} />
-          <Route path="*" element={<Result status="404" title="页面不存在" />} />
+          <Route path="*" element={<Result status="404" title={t('ui.app.not_found')} />} />
         </Routes>
       )}
     </SessionBootstrap>

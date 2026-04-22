@@ -1,13 +1,16 @@
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from backend.app.api.router import api_router
 from backend.app.core.config import get_settings
 from backend.app.core.database import Base, engine
+from backend.app.core.messages import build_message_dict
 from backend.app.tasks.scheduler import start_scheduler, stop_scheduler
 
 
@@ -31,6 +34,43 @@ def create_app() -> FastAPI:
         return HTMLResponse("<h1>BillWeave backend is running.</h1><p>Frontend build not found.</p>")
 
     app = FastAPI(title="BillWeave", version="0.1.0", lifespan=lifespan)
+
+    def default_http_error_code(status_code: int) -> str:
+        if status_code == 401:
+            return "error.auth.authentication_required"
+        if status_code == 403:
+            return "error.request.forbidden"
+        if status_code == 404:
+            return "error.request.not_found"
+        if status_code == 409:
+            return "error.request.conflict"
+        if status_code == 422:
+            return "error.request.unprocessable_entity"
+        if 400 <= status_code < 500:
+            return "error.request.bad_request"
+        return "error.request.unexpected"
+
+    @app.exception_handler(StarletteHTTPException)
+    async def handle_http_exception(_request, exc: StarletteHTTPException):
+        detail = exc.detail
+        if isinstance(detail, dict) and isinstance(detail.get("code"), str):
+            payload = {"detail": detail}
+        else:
+            payload = {"detail": build_message_dict(default_http_error_code(exc.status_code))}
+            if detail is not None:
+                payload["meta"] = {"detail": detail}
+        return JSONResponse(status_code=exc.status_code, content=payload)
+
+    @app.exception_handler(RequestValidationError)
+    async def handle_validation_error(_request, exc: RequestValidationError):
+        return JSONResponse(
+            status_code=422,
+            content={
+                "detail": build_message_dict("error.request.validation"),
+                "errors": exc.errors(),
+            },
+        )
+
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origin_list,

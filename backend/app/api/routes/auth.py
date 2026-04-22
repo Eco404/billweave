@@ -3,6 +3,7 @@ from fastapi import APIRouter, Request, Response
 from backend.app.api.deps import CurrentUser, DBSession
 from backend.app.api.serializers import serialize_current_user
 from backend.app.core.config import get_settings
+from backend.app.core.messages import build_message
 from backend.app.schemas.auth import CurrentUserResponse, CurrentUserUpdateRequest, LoginRequest
 from backend.app.schemas.common import MessageResponse
 from backend.app.services.auth_service import (
@@ -40,7 +41,7 @@ def logout(request: Request, response: Response, db: DBSession, current_user: Cu
     cookie_name = get_settings().session_cookie_name
     revoke_session(db, request.cookies.get(cookie_name))
     response.delete_cookie(cookie_name)
-    return MessageResponse(message="Logged out.")
+    return MessageResponse(message=build_message("message.auth.logged_out"))
 
 
 @router.get("/me", response_model=CurrentUserResponse)
@@ -57,4 +58,4 @@ def patch_me(payload: CurrentUserUpdateRequest, db: DBSession, current_user: Cur
 def logout_other_sessions(request: Request, db: DBSession, current_user: CurrentUser) -> MessageResponse:
     cookie_name = get_settings().session_cookie_name
     revoked_count = revoke_other_sessions(db, current_user.id, request.cookies.get(cookie_name))
-    return MessageResponse(message=f"已登出其他设备，共清理 {revoked_count} 个会话。")
+    return MessageResponse(message=build_message("message.auth.other_sessions_revoked", count=revoked_count))

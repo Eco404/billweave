@@ -2,6 +2,7 @@ from fastapi import APIRouter
 
 from backend.app.api.deps import CurrentUser, DBSession
 from backend.app.api.serializers import serialize_ledger_member
+from backend.app.core.messages import build_message
 from backend.app.models.enums import AccessRole
 from backend.app.schemas.common import MessageResponse
 from backend.app.schemas.ledger import LedgerMemberCreate, LedgerMemberRead, LedgerMemberUpdate
@@ -33,4 +34,4 @@ def patch_member(ledger_id: int, member_id: int, payload: LedgerMemberUpdate, db
 def delete_member(ledger_id: int, member_id: int, db: DBSession, current_user: CurrentUser) -> MessageResponse:
     require_ledger_role(db, current_user, ledger_id, AccessRole.EDITOR)
     delete_ledger_member(db, ledger_id, member_id)
-    return MessageResponse(message="成员已删除。")
+    return MessageResponse(message=build_message("message.ledger.member.deleted"))

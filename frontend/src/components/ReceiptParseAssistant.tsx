@@ -15,6 +15,7 @@ import type {
 import { centsToAmountNumber, formatCents, parseAmountToCents } from '../app/format';
 import { syncParticipantWeights, type DraftCommonShare, type DraftDirectShare } from '../app/allocations';
 import { collectAssignedReceiptItems } from '../app/receiptAssignments';
+import { useI18n } from '../i18n';
 
 interface EditableReceiptItem extends ParsedReceiptItem {
   amount: number | null;
@@ -176,6 +177,7 @@ export function ReceiptParseAssistantContent({
   onCompleteActionChange,
 }: ReceiptParseAssistantContentProps) {
   const queryClient = useQueryClient();
+  const { t, translateMessage } = useI18n();
   const [editableItems, setEditableItems] = useState<EditableReceiptItem[]>([]);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [targetMemberId, setTargetMemberId] = useState<number | undefined>(undefined);
@@ -194,7 +196,7 @@ export function ReceiptParseAssistantContent({
   const parseMutation = useMutation({
     mutationFn: async () => {
       if (!attachment) {
-        throw new Error('请先上传票据。');
+        throw new Error(t('ui.receipt.upload_first'));
       }
       return api.post<ReceiptJob>(`/ledgers/${ledgerId}/attachments/${attachment.id}/parse`);
     },
@@ -202,13 +204,13 @@ export function ReceiptParseAssistantContent({
       await queryClient.invalidateQueries({ queryKey: ['receipt-jobs', ledgerId] });
       if (job.status === 'done') {
         onUpdate({ receiptJob: job });
-        message.success('票据解析完成');
+        message.success(t('ui.receipt.parse_success'));
         return;
       }
-      message.error(job.error_message ?? '票据解析失败');
+      message.error(translateMessage(job.error, 'ui.receipt.parse_failed'));
     },
     onError: (error) => {
-      message.error(error instanceof Error ? error.message : '票据解析失败');
+      message.error(error instanceof Error ? error.message : t('ui.receipt.parse_failed'));
     },
   });
 
@@ -222,7 +224,7 @@ export function ReceiptParseAssistantContent({
       onUpdate({ receiptJob: job });
     },
     onError: (error) => {
-      message.error(error instanceof Error ? error.message : '票据解析失败');
+      message.error(error instanceof Error ? error.message : t('ui.receipt.parse_failed'));
     },
   });
 
@@ -299,15 +301,15 @@ export function ReceiptParseAssistantContent({
 
   const handleAssignDirect = async () => {
     if (!targetMemberId) {
-      message.warning('请先选择分摊成员');
+      message.warning(t('ui.receipt.need_member_for_direct'));
       return;
     }
     if (selectedItems.length === 0) {
-      message.warning('请先勾选要分配的项目');
+      message.warning(t('ui.receipt.need_items'));
       return;
     }
     if (selectedTotalCents === 0) {
-      message.warning('所选项目的金额合计不能为 0');
+      message.warning(t('ui.receipt.zero_total_not_allowed'));
       return;
     }
     const nextDirectShares: DraftDirectShare[] = [
@@ -322,20 +324,20 @@ export function ReceiptParseAssistantContent({
     await persistEditedItems(selectedItems.map((item) => item.item_id));
     clearSelection();
     setTargetMemberId(undefined);
-    message.success('已新增一条分摊');
+    message.success(t('ui.receipt.direct_added'));
   };
 
   const handleAssignCommon = async () => {
     if (selectedItems.length === 0) {
-      message.warning('请先勾选要分配的项目');
+      message.warning(t('ui.receipt.need_items'));
       return;
     }
     if (commonParticipantIds.length === 0) {
-      message.warning('请先选择公摊成员');
+      message.warning(t('ui.receipt.need_common_members'));
       return;
     }
     if (selectedTotalCents === 0) {
-      message.warning('所选项目的金额合计不能为 0');
+      message.warning(t('ui.receipt.zero_total_not_allowed'));
       return;
     }
     const nextCommonShares: DraftCommonShare[] = [
@@ -352,7 +354,7 @@ export function ReceiptParseAssistantContent({
     clearSelection();
     setCommonParticipantIds([]);
     setCommonWeights([]);
-    message.success('已新增一条公摊');
+    message.success(t('ui.receipt.common_added'));
   };
 
   const handleComplete = useCallback(async () => {
@@ -370,18 +372,20 @@ export function ReceiptParseAssistantContent({
   }, [onCompleteActionChange, handleComplete]);
 
   const renderAssignmentCard = () => (
-    <div className={`receipt-parse-assistant__card${mode === 'mobile' ? ' mobile' : ''}`}>
+      <div className={`receipt-parse-assistant__card${mode === 'mobile' ? ' mobile' : ''}`}>
       <div className="receipt-parse-assistant__section-header">
-        <Typography.Text strong>已选项目</Typography.Text>
+        <Typography.Text strong>{t('ui.receipt.selected_items')}</Typography.Text>
         <Typography.Text type="secondary">
-          {selectedItems.length > 0 ? `合计 ${formatCents(selectedTotalCents)}` : '先勾选项目，再分配到分摊或公摊'}
+          {selectedItems.length > 0
+            ? t('ui.receipt.selected_total', { amount: formatCents(selectedTotalCents) })
+            : t('ui.receipt.selection_hint')}
         </Typography.Text>
       </div>
       <div className="receipt-parse-assistant__assignment-grid">
         <div className="receipt-parse-assistant__assignment-block">
-          <Typography.Text strong>分配到分摊</Typography.Text>
+          <Typography.Text strong>{t('ui.receipt.assign_direct')}</Typography.Text>
           <Select
-            placeholder="选择成员"
+            placeholder={t('ui.receipt.select_member')}
             value={targetMemberId}
             onChange={(value) => setTargetMemberId(value)}
             getPopupContainer={(node) => node.parentElement ?? document.body}
@@ -389,15 +393,15 @@ export function ReceiptParseAssistantContent({
             options={members.map((member) => ({ value: member.id, label: member.name }))}
           />
           <Button type="primary" disabled={selectedItems.length === 0} onClick={handleAssignDirect}>
-            新建分摊
+            {t('ui.receipt.create_direct')}
           </Button>
         </div>
 
         <div className="receipt-parse-assistant__assignment-block">
-          <Typography.Text strong>分配到公摊</Typography.Text>
+          <Typography.Text strong>{t('ui.receipt.assign_common')}</Typography.Text>
           <Select
             mode="multiple"
-            placeholder="选择公摊成员"
+            placeholder={t('ui.receipt.select_common_members')}
             value={commonParticipantIds}
             onChange={(memberIds) => {
               setCommonParticipantIds(memberIds);
@@ -417,7 +421,7 @@ export function ReceiptParseAssistantContent({
                       setCommonWeights(syncParticipantWeights(allMemberIds, commonWeights));
                     }}
                   >
-                    全选
+                    {t('ui.common.select_all')}
                   </Button>
                 </div>
                 {menu}
@@ -429,7 +433,7 @@ export function ReceiptParseAssistantContent({
             <div className="receipt-parse-assistant__weight-list">
               {commonParticipantIds.map((memberId, index) => (
                 <div key={memberId} className="receipt-parse-assistant__weight-row">
-                  <span>{memberNameMap.get(memberId) ?? `成员 ${memberId}`}</span>
+                  <span>{memberNameMap.get(memberId) ?? t('ui.common.member_fallback', { id: memberId })}</span>
                   <InputNumber
                     min={1}
                     precision={0}
@@ -447,7 +451,7 @@ export function ReceiptParseAssistantContent({
             </div>
           ) : null}
           <Button type="primary" disabled={selectedItems.length === 0} onClick={handleAssignCommon}>
-            新建公摊
+            {t('ui.receipt.create_common')}
           </Button>
         </div>
       </div>
@@ -471,24 +475,30 @@ export function ReceiptParseAssistantContent({
           />
           <Tag>{item.kind}</Tag>
           {typeof item.confidence === 'number' ? (
-            <Typography.Text type="secondary">{`置信度 ${Math.round(item.confidence * 100)}%`}</Typography.Text>
+            <Typography.Text type="secondary">
+              {t('ui.receipt.confidence', { value: Math.round(item.confidence * 100) })}
+            </Typography.Text>
           ) : null}
         </div>
         <Button
           type="text"
           className="receipt-parse-assistant__item-search"
           icon={<SearchOutlined />}
+          aria-label={t('ui.common.search')}
+          title={t('ui.common.search')}
           onClick={() => {
             const query = item.search_query ?? item.name;
             window.open(`https://www.google.com/search?q=${encodeURIComponent(query)}`, '_blank', 'noopener,noreferrer');
           }}
-        />
+        >
+          {mode === 'mobile' ? null : t('ui.common.search')}
+        </Button>
       </div>
       <div className="receipt-parse-assistant__item-grid">
         <Input
           value={item.name}
           onChange={(event) => handleItemChange(item.item_id, { name: event.target.value })}
-          placeholder="项目名称"
+          placeholder={t('ui.receipt.item_name_placeholder')}
         />
         <InputNumber
           value={item.amount}
@@ -506,7 +516,7 @@ export function ReceiptParseAssistantContent({
   return (
     <div className={`receipt-parse-assistant${mode === 'mobile' ? ' mobile' : ''}`}>
       {!attachment ? (
-        <Alert type="warning" message="请先上传票据，再进行解析。" />
+        <Alert type="warning" message={t('ui.receipt.upload_first')} />
       ) : (
         <>
           <div className="receipt-parse-assistant__summary">
@@ -523,10 +533,10 @@ export function ReceiptParseAssistantContent({
                 {parsedResult?.date_candidate ? <Tag>{parsedResult.date_candidate}</Tag> : null}
                 {(parsedResult?.total_amount_candidate != null || editableItemsTotalCents !== 0) ? (
                   <Tag color="blue">
-                    {`总候选额 ${(
+                    {t('ui.receipt.total_candidate', { amount: (
                       parsedResult?.total_amount_candidate ??
                       (editableItemsTotalCents !== 0 ? editableItemsTotalCents / 100 : 0)
-                    ).toFixed(2)}`}
+                    ).toFixed(2) })}
                   </Tag>
                 ) : null}
                 {attachment ? (
@@ -537,43 +547,47 @@ export function ReceiptParseAssistantContent({
               </Space>
             </div>
             <Button icon={<ReloadOutlined />} loading={parseMutation.isPending} onClick={() => parseMutation.mutate()}>
-              重新解析
+              {t('ui.receipt.rerun')}
             </Button>
           </div>
 
           {displayWarnings.length ? (
             <Alert
               type="warning"
-              message={displayWarnings[0]}
-              description={displayWarnings.length > 1 ? displayWarnings.slice(1).join(' ') : undefined}
+              message={translateMessage(displayWarnings[0])}
+              description={
+                displayWarnings.length > 1
+                  ? displayWarnings.slice(1).map((warning) => translateMessage(warning)).join(' ')
+                  : undefined
+              }
             />
           ) : null}
 
           {effectiveJob?.status === 'failed' ? (
-            <Alert type="error" message={effectiveJob.error_message ?? '票据解析失败'} />
+            <Alert type="error" message={translateMessage(effectiveJob.error, 'ui.receipt.parse_failed')} />
           ) : null}
 
           {parseMutation.isPending && !parsedResult?.items?.length ? (
-            <Alert type="info" message="正在解析票据，请稍候..." />
+            <Alert type="info" message={t('ui.receipt.parsing')} />
           ) : null}
 
           {renderAssignmentCard()}
 
           <div className="receipt-parse-assistant__section-header">
-            <Typography.Text strong>{`未分配项目 (${availableItems.length})`}</Typography.Text>
+            <Typography.Text strong>{t('ui.receipt.available_items', { count: availableItems.length })}</Typography.Text>
             <Space size="small">
               <Button size="small" onClick={() => setSelectedIds(availableItems.map((item) => item.item_id))} disabled={availableItems.length === 0}>
-                全选
+                {t('ui.common.select_all')}
               </Button>
               <Button size="small" onClick={clearSelection} disabled={selectedIds.length === 0}>
-                清空选择
+                {t('ui.common.clear_selection')}
               </Button>
             </Space>
           </div>
 
           {availableItems.length === 0 ? (
             <div className="receipt-parse-assistant__card">
-              <Empty description="当前没有可继续分配的项目" image={Empty.PRESENTED_IMAGE_SIMPLE} />
+              <Empty description={t('ui.receipt.no_available_items')} image={Empty.PRESENTED_IMAGE_SIMPLE} />
             </div>
           ) : (
             <div className="receipt-parse-assistant__list">{availableItems.map(renderItemCard)}</div>
@@ -582,8 +596,8 @@ export function ReceiptParseAssistantContent({
           {assignedItems.length > 0 ? (
             <>
               <div className="receipt-parse-assistant__section-header">
-                <Typography.Text strong>{`已分配项目 (${assignedItems.length})`}</Typography.Text>
-                <Typography.Text type="secondary">移除对应的分摊或公摊后，这些项目会重新可选。</Typography.Text>
+                <Typography.Text strong>{t('ui.receipt.assigned_items', { count: assignedItems.length })}</Typography.Text>
+                <Typography.Text type="secondary">{t('ui.receipt.assigned_hint')}</Typography.Text>
               </div>
               <div className="receipt-parse-assistant__list">
                 {assignedItems.map((item) => (
@@ -596,7 +610,10 @@ export function ReceiptParseAssistantContent({
                       <Typography.Text>{formatCents(item.amount_cents)}</Typography.Text>
                       <Button
                         type="text"
+                        className="receipt-parse-assistant__item-search"
                         icon={<SearchOutlined />}
+                        aria-label={t('ui.common.search')}
+                        title={t('ui.common.search')}
                         onClick={() => {
                           const query = item.search_query ?? item.name;
                           window.open(
@@ -606,7 +623,7 @@ export function ReceiptParseAssistantContent({
                           );
                         }}
                       >
-                        搜索
+                        {mode === 'mobile' ? null : t('ui.common.search')}
                       </Button>
                     </div>
                     {item.raw_text ? <Typography.Text type="secondary">{item.raw_text}</Typography.Text> : null}
@@ -619,7 +636,7 @@ export function ReceiptParseAssistantContent({
           {hideFooter ? null : (
             <div className="receipt-parse-assistant__footer">
               <Button type="primary" onClick={() => void handleComplete()}>
-                完成
+                {t('ui.common.complete')}
               </Button>
             </div>
           )}
@@ -630,10 +647,12 @@ export function ReceiptParseAssistantContent({
 }
 
 export function ReceiptParseAssistantModal(props: ReceiptParseAssistantProps) {
+  const { t } = useI18n();
+
   return (
     <Modal
       open={props.open}
-      title="票据解析"
+      title={t('ui.receipt.parse_title')}
       onCancel={props.onClose}
       footer={null}
       width={980}

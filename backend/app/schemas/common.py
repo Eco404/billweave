@@ -1,7 +1,7 @@
 from datetime import UTC, datetime
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, model_serializer
+from pydantic import BaseModel, ConfigDict, Field, model_serializer
 
 
 def serialize_datetime(value: datetime) -> str:
@@ -29,5 +29,10 @@ class APIModel(BaseModel):
         return normalize_temporal_values(handler(self))
 
 
+class MessageDescriptor(APIModel):
+    code: str
+    params: dict[str, str | int | float | bool | None] = Field(default_factory=dict)
+
+
 class MessageResponse(APIModel):
-    message: str
+    message: MessageDescriptor

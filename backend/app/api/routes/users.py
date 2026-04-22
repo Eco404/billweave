@@ -2,6 +2,7 @@ from fastapi import APIRouter
 
 from backend.app.api.deps import CurrentUser, DBSession
 from backend.app.api.serializers import serialize_user, serialize_user_option
+from backend.app.core.messages import build_message
 from backend.app.schemas.common import MessageResponse
 from backend.app.schemas.user import UserCreate, UserManagedLedgerRead, UserOptionRead, UserRead, UserUpdate
 from backend.app.services.user_service import (
@@ -51,4 +52,4 @@ def get_user_ledgers(user_id: int, db: DBSession, current_user: CurrentUser) -> 
 @router.delete("/{user_id}/ledgers/{ledger_id}", response_model=MessageResponse)
 def delete_user_ledger_access(user_id: int, ledger_id: int, db: DBSession, current_user: CurrentUser) -> MessageResponse:
     remove_user_from_ledger(db, current_user, user_id, ledger_id)
-    return MessageResponse(message="User removed from ledger.")
+    return MessageResponse(message=build_message("message.user.removed_from_ledger"))

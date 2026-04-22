@@ -1,4 +1,5 @@
 import type { AllocationInputSnapshot, AllocationSourceItem } from '../api/types';
+import { translate } from '../i18n';
 import type { DraftCommonShare, DraftDirectShare } from './allocations';
 
 export interface AssignedReceiptItem extends AllocationSourceItem {
@@ -6,19 +7,19 @@ export interface AssignedReceiptItem extends AllocationSourceItem {
 }
 
 function formatMemberName(memberId: number, memberNameMap: Map<number, string>) {
-  return memberNameMap.get(memberId) ?? `成员 ${memberId}`;
+  return memberNameMap.get(memberId) ?? `#${memberId}`;
 }
 
 export function formatDirectAssignmentLabel(memberId: number | undefined, memberNameMap: Map<number, string>) {
   if (!memberId) {
-    return '分摊 · 未指定成员';
+    return `${translate('ui.receipt.assign_direct')} · ${translate('ui.common.none')}`;
   }
-  return `分摊 · ${formatMemberName(memberId, memberNameMap)}`;
+  return `${translate('ui.receipt.assign_direct')} · ${formatMemberName(memberId, memberNameMap)}`;
 }
 
 export function formatCommonAssignmentLabel(memberIds: number[] | undefined, memberNameMap: Map<number, string>) {
   const labels = (memberIds ?? []).map((memberId) => formatMemberName(memberId, memberNameMap)).join(' / ');
-  return labels ? `公摊 · ${labels}` : '公摊';
+  return labels ? `${translate('ui.receipt.assign_common')} · ${labels}` : translate('ui.receipt.assign_common');
 }
 
 export function collectAssignedReceiptItems(

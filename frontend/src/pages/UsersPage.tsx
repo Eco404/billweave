@@ -17,6 +17,7 @@ import { api } from '../api/client';
 import { formatPermissionGroup } from '../app/format';
 import { UserEditModal } from '../components/UserEditModal';
 import type { CurrentUser, PermissionGroup, User } from '../api/types';
+import { useI18n } from '../i18n';
 
 interface UsersPageProps {
   user: CurrentUser;
@@ -40,6 +41,7 @@ function permissionGroupColor(permissionGroup: PermissionGroup) {
 }
 
 export function UsersPage({ user }: UsersPageProps) {
+  const { t } = useI18n();
   const queryClient = useQueryClient();
   const [createForm] = Form.useForm<CreateUserValues>();
   const [createOpen, setCreateOpen] = useState(false);
@@ -69,7 +71,7 @@ export function UsersPage({ user }: UsersPageProps) {
         permission_group: canAssignAdmin ? values.permission_group ?? 'user' : 'user',
       }),
     onSuccess: async () => {
-      message.success('用户已创建');
+      message.success(t('ui.users.create_success'));
       setCreateOpen(false);
       createForm.resetFields();
       await queryClient.invalidateQueries({ queryKey: ['users'] });
@@ -77,12 +79,12 @@ export function UsersPage({ user }: UsersPageProps) {
       await queryClient.invalidateQueries({ queryKey: ['permission-groups'] });
     },
     onError: (error) => {
-      message.error(error instanceof Error ? error.message : '创建用户失败');
+      message.error(error instanceof Error ? error.message : t('ui.users.create_failed'));
     },
   });
 
   if (!canManageUsers) {
-    return <Result status="403" title="仅 superadmin 或 admin 可以访问用户管理" />;
+    return <Result status="403" title={t('ui.users.forbidden')} />;
   }
 
   return (
@@ -90,12 +92,12 @@ export function UsersPage({ user }: UsersPageProps) {
       <Card className="page-card">
         <div style={{ display: 'flex', justifyContent: 'flex-start' }}>
           <Button type="primary" onClick={() => setCreateOpen(true)}>
-            创建用户
+            {t('ui.users.create')}
           </Button>
         </div>
       </Card>
 
-      <Card className="page-card" title="用户列表">
+      <Card className="page-card" title={t('ui.users.list_title')}>
         <Table<User>
           rowKey="id"
           loading={usersQuery.isLoading}
@@ -103,15 +105,15 @@ export function UsersPage({ user }: UsersPageProps) {
           pagination={false}
           columns={[
             {
-              title: '用户名',
+              title: t('ui.users.username'),
               dataIndex: 'username',
             },
             {
-              title: '邮箱',
-              render: (_, record) => record.email || '-',
+              title: t('ui.users.email'),
+              render: (_, record) => record.email || t('ui.common.none'),
             },
             {
-              title: '权限组',
+              title: t('ui.users.permission_group'),
               render: (_, record) => (
                 <Tag color={permissionGroupColor(record.permission_group)}>
                   {formatPermissionGroup(record.permission_group)}
@@ -119,12 +121,12 @@ export function UsersPage({ user }: UsersPageProps) {
               ),
             },
             {
-              title: '状态',
-              render: (_, record) => (record.is_active ? '已启用' : '已停用'),
+              title: t('ui.users.status'),
+              render: (_, record) => (record.is_active ? t('ui.common.status_active') : t('ui.common.status_inactive')),
             },
             {
-              title: '操作',
-              render: (_, record) => <Button onClick={() => setEditingUser(record)}>编辑</Button>,
+              title: t('ui.users.actions'),
+              render: (_, record) => <Button onClick={() => setEditingUser(record)}>{t('ui.common.edit')}</Button>,
             },
           ]}
         />
@@ -132,7 +134,7 @@ export function UsersPage({ user }: UsersPageProps) {
 
       <Modal
         open={createOpen}
-        title="创建用户"
+        title={t('ui.users.create_title')}
         footer={null}
         onCancel={() => setCreateOpen(false)}
         wrapClassName="billweave-modal"
@@ -144,11 +146,15 @@ export function UsersPage({ user }: UsersPageProps) {
           initialValues={{ permission_group: 'user' as PermissionGroup }}
           onFinish={(values) => createMutation.mutate(values)}
         >
-          <Form.Item label="用户名" name="username" rules={[{ required: true, message: '请输入用户名' }]}>
+          <Form.Item
+            label={t('ui.users.username')}
+            name="username"
+            rules={[{ required: true, message: t('ui.validation.username_required') }]}
+          >
             <Input />
           </Form.Item>
           <Form.Item
-            label="邮箱"
+            label={t('ui.users.email')}
             name="email"
             rules={[
               {
@@ -157,46 +163,50 @@ export function UsersPage({ user }: UsersPageProps) {
                     return;
                   }
                   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(value))) {
-                    throw new Error('邮箱格式不正确');
+                    throw new Error(t('ui.validation.email_invalid'));
                   }
                 },
               },
             ]}
           >
-            <Input placeholder="可留空" />
+            <Input placeholder={t('ui.settings.email_optional')} />
           </Form.Item>
           <Form.Item
-            label="密码"
+            label={t('ui.auth.password')}
             name="password"
             rules={[
-              { required: true, message: '请输入密码' },
-              { min: 8, message: '密码至少 8 位' },
+              { required: true, message: t('ui.validation.password_required') },
+              { min: 8, message: t('ui.validation.password_too_short', { min: 8 }) },
             ]}
           >
             <Input.Password />
           </Form.Item>
           {canAssignAdmin ? (
-            <Form.Item label="权限组" name="permission_group" rules={[{ required: true, message: '请选择权限组' }]}>
+            <Form.Item
+              label={t('ui.users.permission_group')}
+              name="permission_group"
+              rules={[{ required: true, message: t('ui.users.permission_group_required') }]}
+            >
               <Select
                 options={[
-                  { value: 'admin', label: 'admin' },
-                  { value: 'user', label: 'user' },
+                  { value: 'admin', label: formatPermissionGroup('admin') },
+                  { value: 'user', label: formatPermissionGroup('user') },
                 ]}
               />
             </Form.Item>
           ) : null}
           <div className="modal-actions">
             <Button type="primary" htmlType="submit" loading={createMutation.isPending}>
-              创建
+              {t('ui.common.create')}
             </Button>
-            <Button onClick={() => setCreateOpen(false)}>取消</Button>
+            <Button onClick={() => setCreateOpen(false)}>{t('ui.common.cancel')}</Button>
           </div>
         </Form>
       </Modal>
 
       <Modal
         open={Boolean(editingUser)}
-        title="编辑用户"
+        title={t('ui.users.edit_title')}
         footer={null}
         onCancel={() => setEditingUser(null)}
         wrapClassName="billweave-modal"

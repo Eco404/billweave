@@ -1,7 +1,8 @@
-from fastapi import HTTPException, status
+from fastapi import status
 from sqlalchemy import select
-from sqlalchemy.orm import Session, selectinload
+from sqlalchemy.orm import Session
 
+from backend.app.core.messages import raise_app_error
 from backend.app.core.security import hash_password, utcnow
 from backend.app.models.enums import AccessRole, PermissionGroup
 from backend.app.models.ledger import Ledger, LedgerUserAccess, LedgerUserPreference
@@ -15,16 +16,16 @@ PERMISSION_GROUP_LABELS = {
 }
 
 PERMISSION_GROUP_DESCRIPTIONS = {
-    PermissionGroup.SUPERADMIN: "系统初始化的超级管理员，固定不可编辑。",
-    PermissionGroup.ADMIN: "可管理普通用户，但不能管理权限组。",
-    PermissionGroup.USER: "普通用户，仅拥有业务页面访问权限。",
+    PermissionGroup.SUPERADMIN: "permission_group.superadmin.description",
+    PermissionGroup.ADMIN: "permission_group.admin.description",
+    PermissionGroup.USER: "permission_group.user.description",
 }
 
 
 def _normalize_username(username: str) -> str:
     normalized = username.strip()
     if not normalized:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Username is required.")
+        raise_app_error(status.HTTP_422_UNPROCESSABLE_ENTITY, "error.user.username_required")
     return normalized
 
 
@@ -37,7 +38,7 @@ def _normalize_email(email: str | None) -> str | None:
 
 def _validate_password(password: str) -> str:
     if len(password) < 8:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Password must be at least 8 characters.")
+        raise_app_error(status.HTTP_422_UNPROCESSABLE_ENTITY, "error.user.password_too_short", min_length=8)
     return password
 
 
@@ -53,7 +54,7 @@ def _ensure_user_identity_available(
         username_statement = username_statement.where(User.id != exclude_user_id)
     existing = db.scalar(username_statement)
     if existing:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Username already exists.")
+        raise_app_error(status.HTTP_409_CONFLICT, "error.user.username_exists")
 
     if email:
         email_statement = select(User).where(User.email == email)
@@ -61,27 +62,27 @@ def _ensure_user_identity_available(
             email_statement = email_statement.where(User.id != exclude_user_id)
         existing_email = db.scalar(email_statement)
         if existing_email:
-            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Email already exists.")
+            raise_app_error(status.HTTP_409_CONFLICT, "error.user.email_exists")
 
 
 def _require_user_management_access(actor: User) -> None:
     if actor.permission_group not in {PermissionGroup.SUPERADMIN, PermissionGroup.ADMIN}:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Administrative permissions required.")
+        raise_app_error(status.HTTP_403_FORBIDDEN, "error.auth.admin_required")
 
 
 def _ensure_assignable_permission_group(actor: User, permission_group: PermissionGroup) -> None:
     if permission_group == PermissionGroup.SUPERADMIN:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Superadmin users cannot be created or modified.")
+        raise_app_error(status.HTTP_403_FORBIDDEN, "error.user.superadmin_mutation_forbidden")
     if actor.permission_group == PermissionGroup.ADMIN and permission_group != PermissionGroup.USER:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Admins can only assign users to the user group.")
+        raise_app_error(status.HTTP_403_FORBIDDEN, "error.user.admin_can_only_assign_user_group")
 
 
 def _ensure_manageable_user(actor: User, target_user: User) -> None:
     _require_user_management_access(actor)
     if target_user.permission_group == PermissionGroup.SUPERADMIN:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Superadmin users cannot be modified.")
+        raise_app_error(status.HTTP_403_FORBIDDEN, "error.user.superadmin_mutation_forbidden")
     if actor.permission_group == PermissionGroup.ADMIN and target_user.permission_group != PermissionGroup.USER:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Admins can only manage user-group users.")
+        raise_app_error(status.HTTP_403_FORBIDDEN, "error.user.admin_can_only_manage_user_group")
 
 
 def list_all_users(db: Session) -> list[User]:
@@ -101,7 +102,7 @@ def list_manageable_users(db: Session, actor: User) -> list[User]:
 def get_manageable_user(db: Session, actor: User, user_id: int) -> User:
     user = db.get(User, user_id)
     if not user:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found.")
+        raise_app_error(status.HTTP_404_NOT_FOUND, "error.user.not_found")
     _ensure_manageable_user(actor, user)
     return user
 
@@ -133,7 +134,7 @@ def update_user(db: Session, user_id: int, payload: UserUpdate, *, actor: User) 
     user = get_manageable_user(db, actor, user_id)
 
     if payload.is_active is False and actor.id == user_id:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="You cannot disable your own account.")
+        raise_app_error(status.HTTP_409_CONFLICT, "error.user.cannot_disable_self")
 
     fields_set = payload.model_fields_set
     next_username = _normalize_username(payload.username) if "username" in fields_set and payload.username is not None else user.username
@@ -219,12 +220,9 @@ def remove_user_from_ledger(db: Session, actor: User, user_id: int, ledger_id: i
     target_user = get_manageable_user(db, actor, user_id)
     ledger = db.get(Ledger, ledger_id)
     if not ledger:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Ledger not found.")
+        raise_app_error(status.HTTP_404_NOT_FOUND, "error.ledger.not_found")
     if ledger.created_by_user_id == target_user.id:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="The ledger owner cannot be removed from their own ledger.",
-        )
+        raise_app_error(status.HTTP_409_CONFLICT, "error.user.ledger_owner_cannot_be_removed")
 
     access = db.scalar(
         select(LedgerUserAccess).where(
@@ -233,7 +231,7 @@ def remove_user_from_ledger(db: Session, actor: User, user_id: int, ledger_id: i
         )
     )
     if not access:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User ledger access not found.")
+        raise_app_error(status.HTTP_404_NOT_FOUND, "error.user.ledger_access_not_found")
 
     preference = db.scalar(
         select(LedgerUserPreference).where(

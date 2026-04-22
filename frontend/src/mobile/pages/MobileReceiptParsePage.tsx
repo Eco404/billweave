@@ -7,6 +7,7 @@ import { api } from '../../api/client';
 import type { Attachment, LedgerMember, ReceiptJob } from '../../api/types';
 import type { DraftCommonShare, DraftDirectShare } from '../../app/allocations';
 import { ReceiptParseAssistantContent } from '../../components/ReceiptParseAssistant';
+import { useI18n } from '../../i18n';
 import { MobilePage } from '../components/MobilePage';
 import { useMobileBack } from '../navigation';
 import {
@@ -34,6 +35,7 @@ function findReceiptJob(receiptJobs: ReceiptJob[], attachmentId: number, receipt
 }
 
 export function MobileReceiptParsePage() {
+  const { t } = useI18n();
   const { ledgerId, attachmentId } = useParams();
   const [searchParams] = useSearchParams();
   const goBack = useMobileBack(ledgerId ? `/mobile/ledgers/${ledgerId}` : '/mobile/ledgers');
@@ -106,7 +108,7 @@ export function MobileReceiptParsePage() {
 
   return (
     <MobilePage
-      title="票据解析"
+      title={t('ui.receipt.parse_title')}
       leftMode="back"
       backFallback={ledgerId ? `/mobile/ledgers/${ledgerId}` : '/mobile/ledgers'}
       stickyFooter={
@@ -121,17 +123,17 @@ export function MobileReceiptParsePage() {
             goBack();
           }}
         >
-          完成
+          {t('ui.common.complete')}
         </Button>
       }
     >
       {attachmentsQuery.isLoading || receiptJobsQuery.isLoading || membersQuery.isLoading ? (
         <div className="mobile-surface-card mobile-panel">
-          <Typography.Text type="secondary">正在加载票据解析...</Typography.Text>
+          <Typography.Text type="secondary">{t('ui.mobile_receipt_parse.loading')}</Typography.Text>
         </div>
       ) : !attachment ? (
         <div className="mobile-surface-card mobile-panel">
-          <Empty description="票据不存在" image={Empty.PRESENTED_IMAGE_SIMPLE} />
+          <Empty description={t('ui.mobile_receipt_parse.empty')} image={Empty.PRESENTED_IMAGE_SIMPLE} />
         </div>
       ) : (
         <ReceiptParseAssistantContent

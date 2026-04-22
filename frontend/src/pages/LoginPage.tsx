@@ -2,7 +2,9 @@ import { useState } from 'react';
 import { Button, Card, Checkbox, Form, Input, Typography, message } from 'antd';
 
 import { api } from '../api/client';
+import { PublicLocaleSwitch } from '../components/PublicLocaleSwitch';
 import type { CurrentUser } from '../api/types';
+import { useI18n } from '../i18n';
 
 interface LoginPageProps {
   onDone: () => Promise<void>;
@@ -17,11 +19,25 @@ interface LoginValues {
 export function LoginPage({ onDone }: LoginPageProps) {
   const [form] = Form.useForm<LoginValues>();
   const [submitting, setSubmitting] = useState(false);
+  const { t } = useI18n();
 
   return (
     <div className="center-screen">
       <Card className="page-card" style={{ width: 420 }}>
-        <Typography.Title level={2}>登录 BillWeave</Typography.Title>
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 12,
+            marginBottom: 24,
+          }}
+        >
+          <Typography.Title level={2} style={{ margin: 0 }}>
+            {t('ui.auth.login_title')}
+          </Typography.Title>
+          <PublicLocaleSwitch />
+        </div>
         <Form<LoginValues>
           form={form}
           layout="vertical"
@@ -33,24 +49,34 @@ export function LoginPage({ onDone }: LoginPageProps) {
             setSubmitting(true);
             try {
               await api.post<CurrentUser>('/auth/login', values);
-              message.success({ content: '登录成功', key: 'login-success' });
+              message.success({ content: t('ui.auth.success'), key: 'login-success' });
               await onDone();
+            } catch (error) {
+              message.error(error instanceof Error ? error.message : t('error.auth.invalid_credentials'));
             } finally {
               setSubmitting(false);
             }
           }}
         >
-          <Form.Item label="用户名" name="username" rules={[{ required: true, message: '请输入用户名' }]}>
+          <Form.Item
+            label={t('ui.auth.username')}
+            name="username"
+            rules={[{ required: true, message: t('ui.validation.username_required') }]}
+          >
             <Input onPressEnter={() => form.submit()} />
           </Form.Item>
-          <Form.Item label="密码" name="password" rules={[{ required: true, message: '请输入密码' }]}>
+          <Form.Item
+            label={t('ui.auth.password')}
+            name="password"
+            rules={[{ required: true, message: t('ui.validation.password_required') }]}
+          >
             <Input.Password onPressEnter={() => form.submit()} />
           </Form.Item>
           <Form.Item name="remember_me" valuePropName="checked" style={{ marginTop: -4 }}>
-            <Checkbox>保持登录</Checkbox>
+            <Checkbox>{t('ui.auth.remember_me')}</Checkbox>
           </Form.Item>
           <Button type="primary" htmlType="submit" block loading={submitting}>
-            登录
+            {t('ui.auth.submit')}
           </Button>
         </Form>
       </Card>

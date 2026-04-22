@@ -8,6 +8,7 @@ import { api } from '../../api/client';
 import type { Attachment, Expense, LedgerMember, ParsedReceiptItem, ReceiptJob } from '../../api/types';
 import { buildReceiptItemAssignmentMap } from '../../app/receiptAssignments';
 import { formatCents } from '../../app/format';
+import { useI18n } from '../../i18n';
 import { MobileCardTitle, MobilePanelCard } from '../components/MobileCard';
 import { MobilePage } from '../components/MobilePage';
 import { buildRawTextPreview, getReceiptSearchQuery, normalizeParsedResult } from '../receiptParse';
@@ -36,6 +37,7 @@ function ParsedReceiptItemCard({
   item: ParsedReceiptItem;
   assignmentLabels: string[];
 }) {
+  const { t } = useI18n();
   const rawTextPreview = buildRawTextPreview(item);
 
   return (
@@ -57,6 +59,8 @@ function ParsedReceiptItemCard({
           type="text"
           className="receipt-parse-assistant__item-search"
           icon={<SearchOutlined />}
+          aria-label={t('ui.common.search')}
+          title={t('ui.common.search')}
           onClick={() => {
             const query = getReceiptSearchQuery(item);
             window.open(`https://www.google.com/search?q=${encodeURIComponent(query)}`, '_blank', 'noopener,noreferrer');
@@ -69,6 +73,7 @@ function ParsedReceiptItemCard({
 }
 
 export function MobileParsedReceiptViewPage() {
+  const { t, translateMessage } = useI18n();
   const { ledgerId, attachmentId } = useParams();
   const attachmentIdNumber = Number(attachmentId);
 
@@ -123,17 +128,17 @@ export function MobileParsedReceiptViewPage() {
 
   return (
     <MobilePage
-      title="查看票据解析"
+      title={t('ui.mobile_parsed_receipt.title')}
       leftMode="back"
       backFallback={ledgerId ? `/mobile/ledgers/${ledgerId}` : '/mobile/ledgers'}
     >
       {isLoading ? (
         <MobilePanelCard>
-          <Typography.Text type="secondary">正在加载票据解析...</Typography.Text>
+          <Typography.Text type="secondary">{t('ui.mobile_parsed_receipt.loading')}</Typography.Text>
         </MobilePanelCard>
       ) : !attachment ? (
         <MobilePanelCard>
-          <Empty description="票据不存在" image={Empty.PRESENTED_IMAGE_SIMPLE} />
+          <Empty description={t('ui.mobile_parsed_receipt.empty')} image={Empty.PRESENTED_IMAGE_SIMPLE} />
         </MobilePanelCard>
       ) : (
         <div className="mobile-stack">
@@ -143,22 +148,24 @@ export function MobileParsedReceiptViewPage() {
                 {parsedResult?.merchant_candidate || attachment.file_name}
               </Typography.Text>
               <Button href={buildAttachmentFileUrl(String(ledgerId), attachment.id)} target="_blank">
-                查看票据
+                {t('ui.common.view_receipt')}
               </Button>
             </div>
             <div className="mobile-inline-tags">
               {parsedResult?.date_candidate ? <Tag>{parsedResult.date_candidate}</Tag> : null}
               {parsedResult?.total_amount_candidate != null ? (
-                <Tag color="blue">{`总额候选 ${parsedResult.total_amount_candidate.toFixed(2)}`}</Tag>
+                <Tag color="blue">{t('ui.receipt.total_candidate', { amount: parsedResult.total_amount_candidate.toFixed(2) })}</Tag>
               ) : null}
             </div>
             {parsedResult?.warnings?.length ? (
-              <Typography.Text type="warning">{parsedResult.warnings.join(' ')}</Typography.Text>
+              <Typography.Text type="warning">
+                {parsedResult.warnings.map((warning) => translateMessage(warning)).join(' ')}
+              </Typography.Text>
             ) : null}
           </MobilePanelCard>
 
           <MobilePanelCard>
-            <MobileCardTitle>解析项目</MobileCardTitle>
+            <MobileCardTitle>{t('ui.mobile_parsed_receipt.items_title')}</MobileCardTitle>
             {parsedResult?.items?.length ? (
               <div className="receipt-parse-assistant__list">
                 {parsedResult.items.map((item) => (
@@ -170,7 +177,7 @@ export function MobileParsedReceiptViewPage() {
                 ))}
               </div>
             ) : (
-              <Typography.Text type="secondary">这张票据暂无可查看的解析结果。</Typography.Text>
+              <Typography.Text type="secondary">{t('ui.mobile_parsed_receipt.no_result')}</Typography.Text>
             )}
           </MobilePanelCard>
         </div>

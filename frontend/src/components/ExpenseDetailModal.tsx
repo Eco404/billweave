@@ -3,8 +3,9 @@ import { useQuery } from '@tanstack/react-query';
 import { Button, Modal, Space, Typography } from 'antd';
 
 import { api } from '../api/client';
-import { formatCents, formatDateTime } from '../app/format';
+import { formatCents, formatDateTime, formatMemberFallback, formatPayerMode } from '../app/format';
 import type { Attachment, Expense, ExpensePayer, LedgerMember } from '../api/types';
+import { useI18n } from '../i18n';
 
 interface ExpenseDetailModalProps {
   open: boolean;
@@ -16,10 +17,6 @@ interface ExpenseDetailModalProps {
 
 function buildAttachmentFileUrl(ledgerId: string, attachmentId: number) {
   return `/api/ledgers/${ledgerId}/attachments/${attachmentId}/file`;
-}
-
-function payerModeLabel(mode: Expense['payer_mode']) {
-  return mode === 'multi' ? '多人付款' : '单人付款';
 }
 
 function fallbackPayers(expense: Expense): ExpensePayer[] {
@@ -37,6 +34,7 @@ function fallbackPayers(expense: Expense): ExpensePayer[] {
 }
 
 export function ExpenseDetailModal({ open, ledgerId, expense, members, onClose }: ExpenseDetailModalProps) {
+  const { t } = useI18n();
   const attachmentsQuery = useQuery({
     queryKey: ['attachments', ledgerId],
     queryFn: () => api.get<Attachment[]>(`/ledgers/${ledgerId}/attachments`),
@@ -62,7 +60,7 @@ export function ExpenseDetailModal({ open, ledgerId, expense, members, onClose }
   return (
     <Modal
       open={open}
-      title="账单明细"
+      title={t('ui.expense_detail.title')}
       onCancel={onClose}
       footer={null}
       width={1040}
@@ -73,23 +71,23 @@ export function ExpenseDetailModal({ open, ledgerId, expense, members, onClose }
         <div className="stack">
           <div className="grid-three">
             <div className="readonly-field">
-              <Typography.Text type="secondary">日期时间</Typography.Text>
+              <Typography.Text type="secondary">{t('ui.common.datetime')}</Typography.Text>
               <Typography.Text strong>{formatDateTime(expense.expense_date)}</Typography.Text>
             </div>
             <div className="readonly-field">
-              <Typography.Text type="secondary">账本币种</Typography.Text>
+              <Typography.Text type="secondary">{t('ui.common.currency')}</Typography.Text>
               <Typography.Text strong>{expense.currency}</Typography.Text>
             </div>
             <div className="readonly-field">
-              <Typography.Text type="secondary">付款模式</Typography.Text>
-              <Typography.Text strong>{payerModeLabel(expense.payer_mode)}</Typography.Text>
+              <Typography.Text type="secondary">{t('ui.expense_detail.payer_mode_label')}</Typography.Text>
+              <Typography.Text strong>{formatPayerMode(expense.payer_mode)}</Typography.Text>
             </div>
           </div>
 
           <div className="stack-tight">
             <div className="workspace-header">
               <Typography.Title level={5} style={{ margin: 0 }}>
-                付款信息
+                {t('ui.expense_detail.payment_info')}
               </Typography.Title>
             </div>
 
@@ -98,17 +96,17 @@ export function ExpenseDetailModal({ open, ledgerId, expense, members, onClose }
                 {displayPayers.map((payer, index) => (
                   <div key={`${payer.member_id}-${index}`} className="payer-card">
                     <div className="payer-card-header">
-                      <Typography.Text strong>{`付款人 ${index + 1}`}</Typography.Text>
+                      <Typography.Text strong>{t('ui.expense_detail.payer_index', { index: index + 1 })}</Typography.Text>
                     </div>
                     <div className="payer-card-fields">
                       <div className="readonly-field">
-                        <Typography.Text type="secondary">付款成员</Typography.Text>
+                        <Typography.Text type="secondary">{t('ui.common.member')}</Typography.Text>
                         <Typography.Text strong>
-                          {memberNameMap.get(payer.member_id) ?? `成员 ${payer.member_id}`}
+                          {memberNameMap.get(payer.member_id) ?? formatMemberFallback(payer.member_id)}
                         </Typography.Text>
                       </div>
                       <div className="readonly-field">
-                        <Typography.Text type="secondary">付款金额</Typography.Text>
+                        <Typography.Text type="secondary">{t('ui.common.amount')}</Typography.Text>
                         <Typography.Text strong>
                           {formatCents(payer.amount_cents)} {expense.currency}
                         </Typography.Text>
@@ -120,14 +118,14 @@ export function ExpenseDetailModal({ open, ledgerId, expense, members, onClose }
             ) : (
               <div className="readonly-list">
                 <div className="readonly-row">
-                  <Typography.Text type="secondary">付款人</Typography.Text>
+                  <Typography.Text type="secondary">{t('ui.common.payer')}</Typography.Text>
                   <Typography.Text strong>
                     {memberNameMap.get(displayPayers[0]?.member_id ?? expense.payer_member_id) ??
-                      `成员 ${displayPayers[0]?.member_id ?? expense.payer_member_id}`}
+                      formatMemberFallback(displayPayers[0]?.member_id ?? expense.payer_member_id)}
                   </Typography.Text>
                 </div>
                 <div className="readonly-row">
-                  <Typography.Text type="secondary">付款金额</Typography.Text>
+                  <Typography.Text type="secondary">{t('ui.common.amount')}</Typography.Text>
                   <Typography.Text strong>
                     {formatCents(displayPayers[0]?.amount_cents ?? expense.total_amount_cents)} {expense.currency}
                   </Typography.Text>
@@ -138,7 +136,7 @@ export function ExpenseDetailModal({ open, ledgerId, expense, members, onClose }
 
           <div className="stack-tight">
             <Typography.Title level={5} style={{ margin: 0 }}>
-              备注
+              {t('ui.common.note')}
             </Typography.Title>
             <div className="readonly-field">
               {expense.note ? (
@@ -146,7 +144,7 @@ export function ExpenseDetailModal({ open, ledgerId, expense, members, onClose }
                   {expense.note}
                 </Typography.Paragraph>
               ) : (
-                <Typography.Text type="secondary">未填写备注</Typography.Text>
+                <Typography.Text type="secondary">{t('ui.expense_detail.no_note')}</Typography.Text>
               )}
             </div>
           </div>
@@ -154,13 +152,13 @@ export function ExpenseDetailModal({ open, ledgerId, expense, members, onClose }
           <div className="grid-two">
             <div className="stack-tight">
               <Typography.Title level={5} style={{ margin: 0 }}>
-                分摊
+                {t('ui.expense_detail.direct_shares')}
               </Typography.Title>
               {directShares.length > 0 ? (
                 <div className="readonly-list">
                   {directShares.map((share) => (
                     <div key={`direct-${share.member_id}-${share.amount_cents}`} className="readonly-row">
-                      <Typography.Text>{memberNameMap.get(share.member_id) ?? `成员 ${share.member_id}`}</Typography.Text>
+                      <Typography.Text>{memberNameMap.get(share.member_id) ?? formatMemberFallback(share.member_id)}</Typography.Text>
                       <Typography.Text strong>
                         {formatCents(share.amount_cents)} {expense.currency}
                       </Typography.Text>
@@ -168,20 +166,20 @@ export function ExpenseDetailModal({ open, ledgerId, expense, members, onClose }
                   ))}
                 </div>
               ) : (
-                <div className="readonly-empty">暂无分摊</div>
+                <div className="readonly-empty">{t('ui.expense_detail.no_direct_shares')}</div>
               )}
             </div>
 
             <div className="stack-tight">
               <Typography.Title level={5} style={{ margin: 0 }}>
-                公摊
+                {t('ui.expense_detail.common_shares')}
               </Typography.Title>
               {commonShares.length > 0 ? (
                 <div className="stack">
                   {commonShares.map((commonShare, index) => (
                     <div key={`common-${index}-${commonShare.amount_cents}`} className="weights-box compact-box">
                       <div className="common-share-card-header">
-                        <Typography.Text strong>{`公摊 ${index + 1}`}</Typography.Text>
+                        <Typography.Text strong>{t('ui.expense_detail.common_share_index', { index: index + 1 })}</Typography.Text>
                         <Typography.Text strong>
                           {formatCents(commonShare.amount_cents)} {expense.currency}
                         </Typography.Text>
@@ -191,20 +189,20 @@ export function ExpenseDetailModal({ open, ledgerId, expense, members, onClose }
                           {commonShare.participants.map((participant) => (
                             <div key={`${index}-${participant.member_id}`} className="readonly-row">
                               <Typography.Text>
-                                {memberNameMap.get(participant.member_id) ?? `成员 ${participant.member_id}`}
+                                {memberNameMap.get(participant.member_id) ?? formatMemberFallback(participant.member_id)}
                               </Typography.Text>
-                              <Typography.Text strong>{`权重 ${participant.weight}`}</Typography.Text>
+                              <Typography.Text strong>{t('ui.expense_detail.weight', { weight: participant.weight })}</Typography.Text>
                             </div>
                           ))}
                         </div>
                       ) : (
-                        <div className="readonly-empty">未选择参与成员</div>
+                        <div className="readonly-empty">{t('ui.expense_detail.no_common_participants')}</div>
                       )}
                     </div>
                   ))}
                 </div>
               ) : (
-                <div className="readonly-empty">暂无公摊</div>
+                <div className="readonly-empty">{t('ui.expense_detail.no_common_shares')}</div>
               )}
             </div>
           </div>
@@ -212,7 +210,7 @@ export function ExpenseDetailModal({ open, ledgerId, expense, members, onClose }
           <div className="summary-section">
             <div className="summary-bar">
               <div>
-                <Typography.Text type="secondary">账单总额</Typography.Text>
+                <Typography.Text type="secondary">{t('ui.expense_detail.total_amount')}</Typography.Text>
                 <Typography.Title level={4} style={{ margin: 0 }}>
                   {formatCents(expense.total_amount_cents)} {expense.currency}
                 </Typography.Title>
@@ -220,7 +218,7 @@ export function ExpenseDetailModal({ open, ledgerId, expense, members, onClose }
               <div className="detail-list detail-list-inline">
                 {expense.shares.map((share) => (
                   <span key={share.id} className="detail-pill">
-                    {memberNameMap.get(share.member_id) ?? `成员 ${share.member_id}`}
+                    {memberNameMap.get(share.member_id) ?? formatMemberFallback(share.member_id)}
                     <strong>{formatCents(share.amount_cents)}</strong>
                   </span>
                 ))}
@@ -230,12 +228,12 @@ export function ExpenseDetailModal({ open, ledgerId, expense, members, onClose }
 
           <div className="stack-tight">
             <Typography.Title level={5} style={{ margin: 0 }}>
-              票据
+              {t('ui.expense_detail.attachments')}
             </Typography.Title>
             {attachmentsQuery.isError ? (
-              <div className="readonly-empty">票据信息加载失败</div>
+              <div className="readonly-empty">{t('ui.expense_detail.attachments_load_failed')}</div>
             ) : attachmentsQuery.isLoading ? (
-              <div className="readonly-empty">正在加载票据信息...</div>
+              <div className="readonly-empty">{t('ui.expense_detail.attachments_loading')}</div>
             ) : expenseAttachments.length > 0 ? (
               <div className="readonly-list">
                 {expenseAttachments.map((attachment) => (
@@ -245,19 +243,19 @@ export function ExpenseDetailModal({ open, ledgerId, expense, members, onClose }
                       <Typography.Text type="secondary">{attachment.mime_type}</Typography.Text>
                     </div>
                     <Button href={buildAttachmentFileUrl(ledgerId, attachment.id)} target="_blank">
-                      查看票据
+                      {t('ui.common.view_receipt')}
                     </Button>
                   </div>
                 ))}
               </div>
             ) : (
-              <div className="readonly-empty">未绑定票据</div>
+              <div className="readonly-empty">{t('ui.expense_detail.no_receipt')}</div>
             )}
           </div>
 
           <Space className="modal-actions modal-actions-left">
             <Button type="primary" onClick={onClose}>
-              确定
+              {t('ui.common.confirm')}
             </Button>
           </Space>
         </div>

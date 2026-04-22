@@ -5,10 +5,12 @@ import { useParams } from 'react-router-dom';
 
 import { api } from '../../api/client';
 import type { Ledger } from '../../api/types';
+import { useI18n } from '../../i18n';
 import { MobilePage } from '../components/MobilePage';
 import { useMobileNavigate } from '../navigation';
 
 export function MobileDeleteLedgerPage() {
+  const { t } = useI18n();
   const { ledgerId } = useParams();
   const navigate = useMobileNavigate();
   const queryClient = useQueryClient();
@@ -21,14 +23,14 @@ export function MobileDeleteLedgerPage() {
   });
 
   const deleteMutation = useMutation({
-    mutationFn: () => api.delete<{ message: string }>(`/ledgers/${ledgerId}`),
+    mutationFn: () => api.delete(`/ledgers/${ledgerId}`),
     onSuccess: async () => {
-      message.success('账本已删除');
+      message.success(t('ui.ledgers.delete_success'));
       await queryClient.invalidateQueries({ queryKey: ['ledgers'] });
       navigate('/mobile/ledgers', { replace: true });
     },
     onError: (error) => {
-      message.error(error instanceof Error ? error.message : '删除账本失败');
+      message.error(error instanceof Error ? error.message : t('ui.ledgers.delete_failed'));
     },
   });
 
@@ -37,7 +39,7 @@ export function MobileDeleteLedgerPage() {
 
   return (
     <MobilePage
-      title="删除账本"
+      title={t('ui.ledgers.delete_title')}
       leftMode="back"
       backFallback="/mobile/ledgers"
       stickyFooter={
@@ -49,27 +51,25 @@ export function MobileDeleteLedgerPage() {
           loading={deleteMutation.isPending}
           onClick={() => deleteMutation.mutate()}
         >
-          确认删除
+          {t('ui.ledgers.delete_confirm_action')}
         </Button>
       }
     >
       <div className="mobile-stack">
         <section className="mobile-surface-card mobile-panel">
           <div className="mobile-warning-block">
-            <div className="mobile-card-title">删除后无法恢复</div>
-            <Typography.Text type="secondary">
-              删除账本会连同账单、成员、结算历史和所有已存储票据一起清理。
-            </Typography.Text>
+            <div className="mobile-card-title">{t('ui.mobile_delete_ledger.warning_title')}</div>
+            <Typography.Text type="secondary">{t('ui.ledgers.delete_warning')}</Typography.Text>
           </div>
         </section>
 
         {ledger ? (
           <section className="mobile-surface-card mobile-panel mobile-stack compact">
-            <Typography.Text type="secondary">请输入账本名称后再确认删除</Typography.Text>
+            <Typography.Text type="secondary">{t('ui.mobile_delete_ledger.confirm_hint')}</Typography.Text>
             <Typography.Text strong>{ledger.name}</Typography.Text>
             <Input
               size="large"
-              placeholder="输入账本名称"
+              placeholder={t('ui.mobile_delete_ledger.input_placeholder')}
               value={confirmName}
               onChange={(event) => setConfirmName(event.target.value)}
             />

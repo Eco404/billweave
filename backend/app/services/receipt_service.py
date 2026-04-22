@@ -1,10 +1,11 @@
 from datetime import timedelta
 from pathlib import Path
 
-from fastapi import HTTPException, UploadFile, status
+from fastapi import UploadFile, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
+from backend.app.core.messages import raise_app_error
 from backend.app.core.security import utcnow
 from backend.app.models.attachment import Attachment, ReceiptParseJob
 from backend.app.models.enums import AccessRole, ExpenseSourceType, ReceiptJobStatus
@@ -12,7 +13,7 @@ from backend.app.models.expense import Expense
 from backend.app.models.expense_draft import ExpenseDraft
 from backend.app.services.expense_draft_service import clear_attachment_from_drafts
 from backend.app.services.file_service import absolute_storage_path, delete_storage_file, save_receipt_upload
-from backend.app.services.parse_service import parse_receipt_file, refresh_parsed_result_warnings
+from backend.app.services.parse_service import ParseServiceError, parse_receipt_file, refresh_parsed_result_warnings
 
 
 UNBOUND_ATTACHMENT_TTL_HOURS = 24
@@ -26,10 +27,7 @@ def _validate_upload_file(upload: UploadFile) -> None:
     is_image = content_type.startswith("image/") or extension in (ALLOWED_RECEIPT_EXTENSIONS - {".pdf"})
 
     if not (is_pdf or is_image):
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail="仅支持上传 PDF 或图片类型的票据文件。",
-        )
+        raise_app_error(status.HTTP_422_UNPROCESSABLE_ENTITY, "error.receipt.upload.unsupported_file_type")
 
 
 def upload_attachment(
@@ -39,7 +37,7 @@ def upload_attachment(
     upload: UploadFile,
 ) -> tuple[Attachment, ReceiptParseJob | None]:
     if not upload.filename:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="上传文件必须包含文件名。")
+        raise_app_error(status.HTTP_422_UNPROCESSABLE_ENTITY, "error.receipt.upload.filename_required")
     _validate_upload_file(upload)
     relative_path, stored_name, file_size = save_receipt_upload(ledger_id, upload)
     now = utcnow()
@@ -77,7 +75,7 @@ def get_attachment(db: Session, ledger_id: int, attachment_id: int) -> Attachmen
         .where(Attachment.id == attachment_id, Attachment.ledger_id == ledger_id)
     )
     if not attachment:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="票据不存在。")
+        raise_app_error(status.HTTP_404_NOT_FOUND, "error.receipt.not_found")
     return attachment
 
 
@@ -95,10 +93,7 @@ def assert_attachment_write_permission(
     if created_by_user_id is None:
         return
     if created_by_user_id != actor_user_id:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Editors can only modify attachments bound to expenses they created.",
-        )
+        raise_app_error(status.HTTP_403_FORBIDDEN, "error.receipt.editor_must_own_expense")
 
 
 def list_receipt_jobs(db: Session, ledger_id: int) -> list[ReceiptParseJob]:
@@ -114,7 +109,7 @@ def list_receipt_jobs(db: Session, ledger_id: int) -> list[ReceiptParseJob]:
 def get_receipt_job(db: Session, ledger_id: int, job_id: int) -> ReceiptParseJob:
     job = db.scalar(select(ReceiptParseJob).where(ReceiptParseJob.id == job_id, ReceiptParseJob.ledger_id == ledger_id))
     if not job:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="票据解析任务不存在。")
+        raise_app_error(status.HTTP_404_NOT_FOUND, "error.receipt.job_not_found")
     return job
 
 
@@ -149,14 +144,18 @@ def _process_receipt_job(db: Session, job: ReceiptParseJob, attachment: Attachme
         db.commit()
         db.refresh(job)
         return job
-    except Exception as exc:
-        job.status = ReceiptJobStatus.FAILED
-        job.error_message = str(exc)
-        job.finished_at = utcnow()
-        job.updated_at = utcnow()
-        db.commit()
-        db.refresh(job)
-        return job
+    except ParseServiceError as exc:
+        error_code = exc.code
+    except Exception:
+        error_code = "error.receipt.parse_failed"
+
+    job.status = ReceiptJobStatus.FAILED
+    job.error_message = error_code
+    job.finished_at = utcnow()
+    job.updated_at = utcnow()
+    db.commit()
+    db.refresh(job)
+    return job
 
 
 def _latest_attachment_job(attachment: Attachment) -> ReceiptParseJob | None:
@@ -204,10 +203,7 @@ def update_receipt_job_result(
 ) -> ReceiptParseJob:
     job = get_receipt_job(db, ledger_id, job_id)
     if job.status != ReceiptJobStatus.DONE:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="只有已完成解析的票据才可以更新解析结果。",
-        )
+        raise_app_error(status.HTTP_409_CONFLICT, "error.receipt.job_not_done")
 
     job.parsed_result_json = refresh_parsed_result_warnings(parsed_result_json)
     job.updated_at = utcnow()

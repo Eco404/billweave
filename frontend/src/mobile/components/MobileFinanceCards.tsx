@@ -2,7 +2,8 @@ import { Button, Checkbox, Typography } from 'antd';
 import type { ReactNode } from 'react';
 
 import type { Expense, LedgerBalanceRow, SettlementTransfer } from '../../api/types';
-import { formatCents, formatDateTime } from '../../app/format';
+import { formatCents, formatDateTime, formatMemberFallback } from '../../app/format';
+import { useI18n } from '../../i18n';
 import { BalanceTag } from '../../components/BalanceTag';
 import { getExpenseDetailText, getExpensePayerText } from '../presentation';
 import { MobileCardTitle, MobilePanelCard } from './MobileCard';
@@ -22,6 +23,8 @@ export function MobileExpensePreviewCard({
   selected,
   onToggleSelected,
 }: MobileExpensePreviewCardProps) {
+  const { t } = useI18n();
+
   return (
     <div className="mobile-subcard mobile-preview-card">
       <div className="mobile-preview-card-header">
@@ -35,8 +38,8 @@ export function MobileExpensePreviewCard({
               <Typography.Text type="secondary">{formatDateTime(expense.expense_date)}</Typography.Text>
             </div>
             <div className="mobile-select-caption">{getExpensePayerText(expense, memberNameMap)}</div>
-            <div className="mobile-select-caption">{getExpenseDetailText(expense, memberNameMap) || '无分摊条目'}</div>
-            <div className="mobile-select-caption">{expense.note || '无备注'}</div>
+            <div className="mobile-select-caption">{getExpenseDetailText(expense, memberNameMap) || t('ui.mobile_finance.no_shares')}</div>
+            <div className="mobile-select-caption">{expense.note || t('ui.mobile_finance.no_note')}</div>
           </div>
         </div>
         {action ? <div className="mobile-preview-card-actions">{action}</div> : null}
@@ -46,7 +49,7 @@ export function MobileExpensePreviewCard({
 }
 
 export function MobileBalancesCard({
-  title = '余额',
+  title,
   balances,
   onRowClick,
 }: {
@@ -54,9 +57,11 @@ export function MobileBalancesCard({
   balances: LedgerBalanceRow[];
   onRowClick?: (balance: LedgerBalanceRow) => void;
 }) {
+  const { t } = useI18n();
+
   return (
     <MobilePanelCard>
-      <MobileCardTitle>{title}</MobileCardTitle>
+      <MobileCardTitle>{title ?? t('ui.mobile_finance.balance_title')}</MobileCardTitle>
       <div className="mobile-kv-list">
         {balances.map((balance) => (
           <div
@@ -79,7 +84,10 @@ export function MobileBalancesCard({
             <div>
               <div className="mobile-kv-title">{balance.member_name}</div>
               <div className="mobile-kv-caption">
-                已付 {formatCents(balance.paid_total_cents)} / 应承担 {formatCents(balance.owed_total_cents)}
+                {t('ui.mobile_finance.balance_caption', {
+                  paid: formatCents(balance.paid_total_cents),
+                  owed: formatCents(balance.owed_total_cents),
+                })}
               </div>
             </div>
             <BalanceTag balanceCents={balance.balance_cents} />
@@ -91,7 +99,7 @@ export function MobileBalancesCard({
 }
 
 export function MobileTransfersCard({
-  title = '转账建议',
+  title,
   transfers,
   memberNameMap,
   emptyText,
@@ -101,9 +109,11 @@ export function MobileTransfersCard({
   memberNameMap: Map<number, string>;
   emptyText: string;
 }) {
+  const { t } = useI18n();
+
   return (
     <MobilePanelCard>
-      <MobileCardTitle>{title}</MobileCardTitle>
+      <MobileCardTitle>{title ?? t('ui.mobile_finance.transfer_title')}</MobileCardTitle>
       {transfers.length > 0 ? (
         <div className="mobile-kv-list">
           {transfers.map((transfer, index) => (
@@ -112,9 +122,9 @@ export function MobileTransfersCard({
               className="mobile-kv-row"
             >
               <div className="mobile-kv-title">
-                {(memberNameMap.get(transfer.from_member_id) ?? `成员 ${transfer.from_member_id}`) +
+                {(memberNameMap.get(transfer.from_member_id) ?? formatMemberFallback(transfer.from_member_id)) +
                   ' -> ' +
-                  (memberNameMap.get(transfer.to_member_id) ?? `成员 ${transfer.to_member_id}`)}
+                  (memberNameMap.get(transfer.to_member_id) ?? formatMemberFallback(transfer.to_member_id))}
               </div>
               <div className="mobile-kv-value">{formatCents(transfer.amount_cents)}</div>
             </div>
@@ -128,9 +138,11 @@ export function MobileTransfersCard({
 }
 
 export function MobileDetailLink({ onClick }: { onClick: () => void }) {
+  const { t } = useI18n();
+
   return (
     <Button type="link" onClick={onClick}>
-      明细
+      {t('ui.common.details')}
     </Button>
   );
 }

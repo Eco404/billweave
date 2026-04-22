@@ -4,6 +4,7 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState } from 
 import type { Location } from 'react-router-dom';
 import { Link, useLocation, useNavigationType } from 'react-router-dom';
 
+import { useI18n } from '../../i18n';
 import type { CurrentUser } from '../../api/types';
 import { consumePendingNavigationDirection, useMobileNavigate } from '../navigation';
 import { MobileShellRoutes } from './MobileShellRoutes';
@@ -91,6 +92,7 @@ export function MobileShell({ user, onLogout }: MobileShellProps) {
   const location = useLocation();
   const navigationType = useNavigationType();
   const navigate = useMobileNavigate();
+  const { t } = useI18n();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [pageStack, setPageStack] = useState<MobileShellStackEntry[]>(() => [buildStackEntry(location)]);
   const [transitionDirection, setTransitionDirection] = useState<'forward' | 'back' | 'replace' | null>(null);
@@ -125,30 +127,32 @@ export function MobileShell({ user, onLogout }: MobileShellProps) {
 
   const menuItems = useMemo(
     () => [
-      { key: '/mobile/ledgers', icon: <WalletOutlined />, label: '账本', to: '/mobile/ledgers' },
-      { key: '/mobile/settings', icon: <SettingOutlined />, label: '账号设置', to: '/mobile/settings' },
+      { key: '/mobile/ledgers', icon: <WalletOutlined />, label: t('ui.shell.ledgers'), to: '/mobile/ledgers' },
+      { key: '/mobile/settings', icon: <SettingOutlined />, label: t('ui.shell.settings'), to: '/mobile/settings' },
       ...(currentLedgerId
         ? [
             {
               key: `/mobile/ledgers/${currentLedgerId}`,
               icon: <WalletOutlined />,
-              label: '账单',
+              label: t('ui.shell.ledger'),
               to: `/mobile/ledgers/${currentLedgerId}`,
             },
             {
               key: `/mobile/ledgers/${currentLedgerId}/edit`,
               icon: <SettingOutlined />,
-              label: '账本设置',
+              label: t('ui.shell.ledger_settings'),
               to: `/mobile/ledgers/${currentLedgerId}/edit`,
             },
           ]
         : []),
-      ...(canManageUsers ? [{ key: '/mobile/users', icon: <UserOutlined />, label: '用户管理', to: '/mobile/users' }] : []),
+      ...(canManageUsers
+        ? [{ key: '/mobile/users', icon: <UserOutlined />, label: t('ui.shell.users'), to: '/mobile/users' }]
+        : []),
       ...(canManagePermissionGroups
-        ? [{ key: '/mobile/groups', icon: <TeamOutlined />, label: '权限组', to: '/mobile/groups' }]
+        ? [{ key: '/mobile/groups', icon: <TeamOutlined />, label: t('ui.shell.groups'), to: '/mobile/groups' }]
         : []),
     ],
-    [canManagePermissionGroups, canManageUsers, currentLedgerId],
+    [canManagePermissionGroups, canManageUsers, currentLedgerId, t],
   );
 
   return (
@@ -206,7 +210,7 @@ export function MobileShell({ user, onLogout }: MobileShellProps) {
                 navigate('/mobile');
               }}
             >
-              退出登录
+              {t('ui.shell.logout')}
             </Button>
           </div>
         </Drawer>

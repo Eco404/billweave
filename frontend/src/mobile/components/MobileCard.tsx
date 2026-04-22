@@ -1,5 +1,7 @@
 import type { ReactNode } from 'react';
 
+import { translate } from '../../i18n';
+
 interface MobileCardProps {
   children: ReactNode;
   className?: string;
@@ -58,7 +60,7 @@ export function MobileSectionCard({
         {headerExtra ??
           (onToggle ? (
             <button type="button" className="mobile-section-toggle" onClick={onToggle}>
-              {expanded ? '收起' : '展开'}
+              {expanded ? translate('ui.common.collapse') : translate('ui.common.expand')}
             </button>
           ) : null)}
       </div>

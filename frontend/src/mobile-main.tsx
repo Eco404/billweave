@@ -5,6 +5,7 @@ import { BrowserRouter } from 'react-router-dom';
 import 'antd/dist/reset.css';
 
 import MobileApp from './app/MobileApp';
+import { I18nProvider } from './i18n';
 import './styles.css';
 import './mobile/mobile.css';
 
@@ -20,10 +21,12 @@ if ('serviceWorker' in navigator) {
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
-    <QueryClientProvider client={queryClient}>
-      <BrowserRouter>
-        <MobileApp />
-      </BrowserRouter>
-    </QueryClientProvider>
+    <I18nProvider>
+      <QueryClientProvider client={queryClient}>
+        <BrowserRouter>
+          <MobileApp />
+        </BrowserRouter>
+      </QueryClientProvider>
+    </I18nProvider>
   </React.StrictMode>,
 );

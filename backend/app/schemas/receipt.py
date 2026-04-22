@@ -2,7 +2,7 @@ from datetime import datetime
 from typing import Any
 
 from backend.app.models.enums import ReceiptJobStatus
-from backend.app.schemas.common import APIModel
+from backend.app.schemas.common import APIModel, MessageDescriptor
 
 
 class AttachmentRead(APIModel):
@@ -25,7 +25,7 @@ class ReceiptJobRead(APIModel):
     status: ReceiptJobStatus
     raw_text: str | None = None
     parsed_result_json: dict[str, Any] | None = None
-    error_message: str | None = None
+    error: MessageDescriptor | None = None
     created_at: datetime
     updated_at: datetime
     finished_at: datetime | None = None
@@ -41,4 +41,4 @@ class AttachmentUploadResponse(APIModel):
 
 
 class AttachmentDeleteResponse(APIModel):
-    message: str
+    message: MessageDescriptor

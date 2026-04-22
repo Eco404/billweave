@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from backend.app.models.enums import PermissionGroup
+from backend.app.models.enums import LocaleCode, PermissionGroup
 from backend.app.schemas.common import APIModel
 
 
@@ -15,6 +15,7 @@ class CurrentUserResponse(APIModel):
     username: str
     email: str | None = None
     is_active: bool
+    locale: LocaleCode
     permission_group: PermissionGroup
     last_login_at: datetime | None = None
 
@@ -22,5 +23,6 @@ class CurrentUserResponse(APIModel):
 class CurrentUserUpdateRequest(APIModel):
     username: str | None = None
     email: str | None = None
+    locale: LocaleCode | None = None
     current_password: str | None = None
     new_password: str | None = None

@@ -5,6 +5,7 @@ import { Alert, Button, Empty, Space, Tag, Typography } from 'antd';
 import { api } from '../../api/client';
 import { formatPermissionGroup } from '../../app/format';
 import type { CurrentUser, User } from '../../api/types';
+import { useI18n } from '../../i18n';
 import { MobilePanelCard } from '../components/MobileCard';
 import { MobilePage } from '../components/MobilePage';
 import { useMobileNavigate } from '../navigation';
@@ -24,6 +25,7 @@ function permissionGroupColor(permissionGroup: User['permission_group']) {
 }
 
 export function MobileUsersPage({ user }: MobileUsersPageProps) {
+  const { t } = useI18n();
   const navigate = useMobileNavigate();
   const canManageUsers = user.permission_group === 'superadmin' || user.permission_group === 'admin';
 
@@ -35,7 +37,7 @@ export function MobileUsersPage({ user }: MobileUsersPageProps) {
 
   return (
     <MobilePage
-      title="用户管理"
+      title={t('ui.shell.users')}
       leftMode="back"
       backFallback="/mobile/ledgers"
       rightActions={
@@ -51,15 +53,15 @@ export function MobileUsersPage({ user }: MobileUsersPageProps) {
     >
       {!canManageUsers ? (
         <MobilePanelCard>
-          <Alert type="error" message="仅 superadmin 或 admin 可以访问用户管理。" />
+          <Alert type="error" message={t('ui.users.forbidden')} />
         </MobilePanelCard>
       ) : usersQuery.isLoading ? (
         <MobilePanelCard>
-          <Typography.Text type="secondary">正在加载用户列表...</Typography.Text>
+          <Typography.Text type="secondary">{t('ui.mobile_users.loading')}</Typography.Text>
         </MobilePanelCard>
       ) : (usersQuery.data ?? []).length === 0 ? (
         <MobilePanelCard>
-          <Empty description="当前没有可管理用户" image={Empty.PRESENTED_IMAGE_SIMPLE} />
+          <Empty description={t('ui.mobile_users.empty')} image={Empty.PRESENTED_IMAGE_SIMPLE} />
         </MobilePanelCard>
       ) : (
         <section className="mobile-stack">
@@ -67,10 +69,12 @@ export function MobileUsersPage({ user }: MobileUsersPageProps) {
             <section key={item.id} className="mobile-surface-card mobile-panel mobile-user-card">
               <div className="mobile-user-main">
                 <div className="mobile-simple-row-title">{item.username}</div>
-                <div className="mobile-simple-row-caption">{item.email || '未设置邮箱'}</div>
+                <div className="mobile-simple-row-caption">{item.email || t('ui.mobile_users.no_email')}</div>
                 <Space size={[6, 6]} wrap>
                   <Tag color={permissionGroupColor(item.permission_group)}>{formatPermissionGroup(item.permission_group)}</Tag>
-                  <Tag color={item.is_active ? 'green' : 'default'}>{item.is_active ? '已启用' : '已停用'}</Tag>
+                  <Tag color={item.is_active ? 'green' : 'default'}>
+                    {item.is_active ? t('ui.common.status_active') : t('ui.common.status_inactive')}
+                  </Tag>
                 </Space>
               </div>
               <div className="mobile-user-side">

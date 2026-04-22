@@ -5,6 +5,7 @@ import { Button, Form, Input, Modal, Select, Space, Switch, message } from 'antd
 import { api } from '../api/client';
 import { formatUserLabel } from '../app/format';
 import type { LedgerMember, UserOption } from '../api/types';
+import { useI18n } from '../i18n';
 
 interface MemberFormValues {
   name: string;
@@ -29,6 +30,7 @@ export function MemberFormModal({
   onClose,
   onSaved,
 }: MemberFormModalProps) {
+  const { t } = useI18n();
   const [form] = Form.useForm<MemberFormValues>();
 
   useEffect(() => {
@@ -55,7 +57,7 @@ export function MemberFormModal({
       return api.post<LedgerMember>(`/ledgers/${ledgerId}/members`, payload);
     },
     onSuccess: async () => {
-      message.success(initialMember ? '成员已更新' : '成员已创建');
+      message.success(initialMember ? t('ui.members.update_success') : t('ui.members.create_success'));
       await onSaved();
       onClose();
     },
@@ -64,17 +66,21 @@ export function MemberFormModal({
   return (
     <Modal
       open={open}
-      title={initialMember ? '编辑成员' : '新增成员'}
+      title={initialMember ? t('ui.members.edit_title') : t('ui.members.create_title')}
       onCancel={onClose}
       footer={null}
       wrapClassName="billweave-modal"
       destroyOnHidden
     >
       <Form form={form} layout="vertical" onFinish={(values) => saveMutation.mutate(values)}>
-        <Form.Item label="成员名称" name="name" rules={[{ required: true, message: '请输入成员名称' }]}>
+        <Form.Item
+          label={t('ui.members.name')}
+          name="name"
+          rules={[{ required: true, message: t('ui.members.name_required') }]}
+        >
           <Input />
         </Form.Item>
-        <Form.Item label="关联系统用户" name="linked_user_id">
+        <Form.Item label={t('ui.members.linked_user')} name="linked_user_id">
           <Select
             allowClear
             options={userOptions.map((user) => ({
@@ -83,14 +89,14 @@ export function MemberFormModal({
             }))}
           />
         </Form.Item>
-        <Form.Item label="启用" name="is_active" valuePropName="checked">
+        <Form.Item label={t('ui.members.enabled')} name="is_active" valuePropName="checked">
           <Switch />
         </Form.Item>
         <Space className="modal-actions">
           <Button type="primary" htmlType="submit" loading={saveMutation.isPending}>
-            {initialMember ? '保存修改' : '创建成员'}
+            {initialMember ? t('ui.common.save_changes') : t('ui.members.add')}
           </Button>
-          <Button onClick={onClose}>取消</Button>
+          <Button onClick={onClose}>{t('ui.common.cancel')}</Button>
         </Space>
       </Form>
     </Modal>

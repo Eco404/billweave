@@ -13,6 +13,11 @@ class PermissionGroup(StrEnum):
     USER = "user"
 
 
+class LocaleCode(StrEnum):
+    ZH_CN = "zh-CN"
+    EN_US = "en-US"
+
+
 class SettlementMode(StrEnum):
     MANUAL = "manual"
     SCHEDULED = "scheduled"

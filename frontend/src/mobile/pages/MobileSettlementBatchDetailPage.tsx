@@ -1,4 +1,3 @@
-import { DeleteOutlined } from '@ant-design/icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Alert, Button, Empty, Typography, message } from 'antd';
 import { useEffect, useMemo, useState } from 'react';
@@ -6,11 +5,11 @@ import { useParams } from 'react-router-dom';
 
 import { api } from '../../api/client';
 import type { Expense, Ledger, LedgerMember, SettlementBatch, SettlementPreview } from '../../api/types';
-import { formatDateTime } from '../../app/format';
+import { formatDateTime, formatSettlementMode } from '../../app/format';
+import { useI18n } from '../../i18n';
 import { MobileBalancesCard, MobileDetailLink, MobileExpensePreviewCard, MobileTransfersCard } from '../components/MobileFinanceCards';
 import { MobilePanelCard, MobileSectionCard } from '../components/MobileCard';
 import { MobilePage } from '../components/MobilePage';
-import { SwipeRow } from '../components/SwipeRow';
 import { useMobileBack, useMobileNavigate, useMobileRouteState } from '../navigation';
 import { buildMemberNameMap, canManageLedger, getBatchExpenseRangeText, sortExpensesNewestFirst } from '../presentation';
 
@@ -25,6 +24,7 @@ const DEFAULT_DETAIL_STATE: SettlementBatchDetailState = {
 };
 
 export function MobileSettlementBatchDetailPage() {
+  const { t } = useI18n();
   const { ledgerId, batchId } = useParams();
   const navigate = useMobileNavigate();
   const goBack = useMobileBack(ledgerId ? `/mobile/ledgers/${ledgerId}/manage` : '/mobile/ledgers');
@@ -69,7 +69,7 @@ export function MobileSettlementBatchDetailPage() {
   const cancelMutation = useMutation({
     mutationFn: () => api.post<SettlementBatch>(`/ledgers/${ledgerId}/settlement-batches/${batchId}/cancel`),
     onSuccess: async () => {
-      message.success('结算已撤销');
+      message.success(t('ui.ledger_manage.cancel_success'));
       await queryClient.invalidateQueries({ queryKey: ['expenses', ledgerId] });
       await queryClient.invalidateQueries({ queryKey: ['expenses-page', ledgerId] });
       await queryClient.invalidateQueries({ queryKey: ['balances', ledgerId] });
@@ -77,7 +77,7 @@ export function MobileSettlementBatchDetailPage() {
       goBack();
     },
     onError: (error) => {
-      message.error(error instanceof Error ? error.message : '撤销结算失败');
+      message.error(error instanceof Error ? error.message : t('ui.ledger_manage.cancel_failed'));
     },
   });
 
@@ -109,7 +109,7 @@ export function MobileSettlementBatchDetailPage() {
 
   return (
     <MobilePage
-      title="结算明细"
+      title={t('ui.settlement.detail_title')}
       leftMode="back"
       backFallback={ledgerId ? `/mobile/ledgers/${ledgerId}/manage` : '/mobile/ledgers'}
       stickyFooter={
@@ -117,15 +117,15 @@ export function MobileSettlementBatchDetailPage() {
           cancelArmed ? (
             <div className="mobile-footer-actions">
               <Button block onClick={() => setCancelArmed(false)}>
-                取消
+                {t('ui.common.cancel')}
               </Button>
               <Button type="primary" danger block loading={cancelMutation.isPending} onClick={() => cancelMutation.mutate()}>
-                再次确认撤销
+                {t('ui.mobile_settlement_detail.cancel_confirm_again')}
               </Button>
             </div>
           ) : (
             <Button type="primary" danger block onClick={() => setCancelArmed(true)}>
-              撤销结算
+              {t('ui.settlement.cancel_action')}
             </Button>
           )
         ) : null
@@ -133,39 +133,39 @@ export function MobileSettlementBatchDetailPage() {
     >
       {batchesQuery.isLoading || detailQuery.isLoading ? (
         <MobilePanelCard>
-          <Typography.Text type="secondary">正在加载结算明细...</Typography.Text>
+          <Typography.Text type="secondary">{t('ui.mobile_settlement_detail.loading')}</Typography.Text>
         </MobilePanelCard>
       ) : !batch ? (
         <MobilePanelCard>
-          <Empty description="未找到该结算批次" image={Empty.PRESENTED_IMAGE_SIMPLE} />
+          <Empty description={t('ui.mobile_settlement_detail.empty')} image={Empty.PRESENTED_IMAGE_SIMPLE} />
         </MobilePanelCard>
       ) : (
         <div className="mobile-stack">
           <MobilePanelCard compact>
-            <div className="mobile-card-title">批次信息</div>
+            <div className="mobile-card-title">{t('ui.mobile_settlement_detail.info_title')}</div>
             <div className="mobile-kv-list">
               <div className="mobile-kv-row">
                 <div>
-                  <div className="mobile-kv-title">确认时间</div>
+                  <div className="mobile-kv-title">{t('ui.mobile_settlement_detail.confirmed_at')}</div>
                   <div className="mobile-kv-caption">{formatDateTime(batch.confirmed_at ?? batch.created_at)}</div>
                 </div>
-                <div className="mobile-kv-value">{batch.mode === 'manual' ? '手动' : '定时'}</div>
+                <div className="mobile-kv-value">{formatSettlementMode(batch.mode)}</div>
               </div>
               <div className="mobile-kv-row">
                 <div>
-                  <div className="mobile-kv-title">账单范围</div>
+                  <div className="mobile-kv-title">{t('ui.mobile_settlement_detail.expense_range')}</div>
                   <div className="mobile-kv-caption">{getBatchExpenseRangeText(batch, expenseMap)}</div>
                 </div>
-                <div className="mobile-kv-value">{`${batch.expense_ids.length} 笔`}</div>
+                <div className="mobile-kv-value">{t('ui.mobile_settlement_detail.expense_count', { count: batch.expense_ids.length })}</div>
               </div>
             </div>
           </MobilePanelCard>
 
-          {cancelArmed ? <Alert type="warning" message="撤销后，相关账单会重新回到未结清状态。" /> : null}
+          {cancelArmed ? <Alert type="warning" message={t('ui.ledger_manage.cancel_confirm_description')} /> : null}
 
           <MobileSectionCard
-            title="包含账单"
-            count={<Typography.Text type="secondary">{`${batchExpenses.length} 笔`}</Typography.Text>}
+            title={t('ui.mobile_settlement_detail.included_expenses')}
+            count={<Typography.Text type="secondary">{t('ui.mobile_settlement_detail.expense_count', { count: batchExpenses.length })}</Typography.Text>}
             expanded={includedExpensesExpanded}
             onToggle={() => setIncludedExpensesExpanded((value) => !value)}
           >
@@ -181,12 +181,12 @@ export function MobileSettlementBatchDetailPage() {
                 ))}
               </div>
             ) : (
-              <Typography.Text type="secondary">没有可展示的账单。</Typography.Text>
+              <Typography.Text type="secondary">{t('ui.mobile_settlement_detail.no_expenses')}</Typography.Text>
             )}
           </MobileSectionCard>
 
           {detailQuery.isError ? (
-            <Alert type="error" message={detailQuery.error instanceof Error ? detailQuery.error.message : '加载失败'} />
+            <Alert type="error" message={detailQuery.error instanceof Error ? detailQuery.error.message : t('ui.common.loading_failed')} />
           ) : detailQuery.data ? (
             <>
               <MobileBalancesCard
@@ -205,7 +205,7 @@ export function MobileSettlementBatchDetailPage() {
               <MobileTransfersCard
                 transfers={detailQuery.data.transfers}
                 memberNameMap={memberNameMap}
-                emptyText="该批次范围内无需转账。"
+                emptyText={t('ui.settlement.no_transfer_needed')}
               />
             </>
           ) : null}

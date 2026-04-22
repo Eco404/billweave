@@ -4,6 +4,7 @@ import { Alert, Button, List, Modal, Popconfirm, Space, Tag, Typography, message
 
 import { api } from '../api/client';
 import { formatDateTime } from '../app/format';
+import { useI18n } from '../i18n';
 import type { Attachment, AttachmentUploadResponse, Expense, ReceiptJob } from '../api/types';
 
 interface ExpenseReceiptModalProps {
@@ -35,11 +36,12 @@ export function ExpenseReceiptModal({
     () => attachments.filter((attachment) => attachment.expense_id === expense?.id),
     [attachments, expense?.id],
   );
+  const { t, translateMessage } = useI18n();
 
   const uploadMutation = useMutation({
     mutationFn: async (file: File) => {
       if (!expense) {
-        throw new Error('账单不存在');
+        throw new Error(t('error.expense.not_found'));
       }
       const formData = new FormData();
       formData.append('file', file);
@@ -51,24 +53,24 @@ export function ExpenseReceiptModal({
       return uploaded;
     },
     onSuccess: async () => {
-      message.success('票据已添加');
+      message.success(t('ui.receipt.upload_success'));
       await onChanged();
     },
     onError: (error) => {
-      message.error(error instanceof Error ? error.message : '票据上传失败');
+      message.error(error instanceof Error ? error.message : t('ui.receipt.upload_failed'));
     },
   });
 
   const deleteMutation = useMutation({
     mutationFn: async (attachmentId: number) => {
-      await api.delete<{ message: string }>(`/ledgers/${ledgerId}/attachments/${attachmentId}`);
+      await api.delete(`/ledgers/${ledgerId}/attachments/${attachmentId}`);
     },
     onSuccess: async () => {
-      message.success('票据已删除');
+      message.success(t('ui.receipt.delete_success'));
       await onChanged();
     },
     onError: (error) => {
-      message.error(error instanceof Error ? error.message : '票据删除失败');
+      message.error(error instanceof Error ? error.message : t('ui.receipt.delete_failed'));
     },
   });
 
@@ -77,7 +79,7 @@ export function ExpenseReceiptModal({
   return (
     <Modal
       open={open}
-      title="票据管理"
+      title={t('ui.receipt.manage_title')}
       onCancel={onClose}
       footer={null}
       wrapClassName="billweave-modal"
@@ -85,7 +87,6 @@ export function ExpenseReceiptModal({
       width={920}
     >
       <div className="stack">
-
         <input
           id="expense-receipt-upload"
           type="file"
@@ -107,20 +108,19 @@ export function ExpenseReceiptModal({
             loading={uploadMutation.isPending}
             onClick={() => document.getElementById('expense-receipt-upload')?.click()}
           >
-            添加票据
+            {t('ui.receipt.add')}
           </Button>
-          <Button onClick={onClose}>关闭</Button>
+          <Button onClick={onClose}>{t('ui.common.close')}</Button>
         </Space>
 
         {expenseAttachments.length === 0 ? (
-          <Alert type="info" message="当前账单还没有关联票据。" />
+          <Alert type="info" message={t('ui.receipt.none_for_expense')} />
         ) : (
           <List
             dataSource={expenseAttachments}
             renderItem={(attachment) => {
               const job = receiptJobs.find((item) => item.attachment_id === attachment.id) ?? null;
-              const isDeletingCurrent =
-                deleteMutation.isPending && deleteMutation.variables === attachment.id;
+              const isDeletingCurrent = deleteMutation.isPending && deleteMutation.variables === attachment.id;
 
               return (
                 <List.Item>
@@ -130,27 +130,18 @@ export function ExpenseReceiptModal({
                         <Typography.Text strong>{attachment.file_name}</Typography.Text>
                         <Tag>{attachment.mime_type}</Tag>
                         {job ? <Tag color={job.status === 'done' ? 'green' : 'blue'}>{job.status}</Tag> : null}
-                        <a
-                          href={buildAttachmentFileUrl(ledgerId, attachment.id)}
-                          target="_blank"
-                          rel="noreferrer"
-                        >
-                          查看
+                        <a href={buildAttachmentFileUrl(ledgerId, attachment.id)} target="_blank" rel="noreferrer">
+                          {t('ui.common.view')}
                         </a>
                         <Popconfirm
-                          title="删除这张票据？"
+                          title={t('ui.receipt.delete_confirm')}
                           onConfirm={() => deleteMutation.mutate(attachment.id)}
-                          okText="删除"
-                          cancelText="取消"
+                          okText={t('ui.common.delete')}
+                          cancelText={t('ui.common.cancel')}
                           disabled={disabledByState}
                         >
-                          <Button
-                            type="link"
-                            danger
-                            disabled={disabledByState || isDeletingCurrent}
-                            style={{ paddingInline: 0 }}
-                          >
-                            删除
+                          <Button type="link" danger disabled={disabledByState || isDeletingCurrent} style={{ paddingInline: 0 }}>
+                            {t('ui.common.delete')}
                           </Button>
                         </Popconfirm>
                       </Space>
@@ -158,11 +149,9 @@ export function ExpenseReceiptModal({
                     description={
                       <div className="stack-tight">
                         <Typography.Text type="secondary">
-                          上传时间：{formatDateTime(attachment.created_at)}
+                          {t('ui.receipt.uploaded_at', { value: formatDateTime(attachment.created_at) })}
                         </Typography.Text>
-                        {job?.error_message ? (
-                          <Typography.Text type="danger">{job.error_message}</Typography.Text>
-                        ) : null}
+                        {job?.error ? <Typography.Text type="danger">{translateMessage(job.error)}</Typography.Text> : null}
                       </div>
                     }
                   />

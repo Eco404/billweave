@@ -1,7 +1,10 @@
-from fastapi import HTTPException, status
+from __future__ import annotations
+
+from fastapi import status
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session, selectinload
 
+from backend.app.core.messages import raise_app_error
 from backend.app.core.security import utcnow
 from backend.app.models.enums import AccessRole, SettlementCycle, SettlementMode
 from backend.app.models.expense import Expense, ExpensePayer, ExpenseShare
@@ -20,17 +23,21 @@ from backend.app.services.access_service import get_ledger, get_ledger_role
 from backend.app.services.file_service import delete_storage_file
 
 
-def _validate_settlement_config(settlement_mode: SettlementMode, settlement_cycle: SettlementCycle, settlement_day: int | None) -> None:
+def _validate_settlement_config(
+    settlement_mode: SettlementMode,
+    settlement_cycle: SettlementCycle,
+    settlement_day: int | None,
+) -> None:
     if settlement_mode == SettlementMode.MANUAL:
         return
     if settlement_cycle not in {SettlementCycle.WEEKLY, SettlementCycle.MONTHLY}:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Scheduled ledgers must use weekly or monthly cycles in V1.")
+        raise_app_error(status.HTTP_422_UNPROCESSABLE_ENTITY, "error.ledger.scheduled_cycle_unsupported")
     if settlement_day is None:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Scheduled ledgers require settlement_day.")
+        raise_app_error(status.HTTP_422_UNPROCESSABLE_ENTITY, "error.ledger.settlement_day_required")
     if settlement_cycle == SettlementCycle.WEEKLY and settlement_day not in range(1, 8):
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Weekly settlement_day must be between 1 and 7.")
+        raise_app_error(status.HTTP_422_UNPROCESSABLE_ENTITY, "error.ledger.weekly_settlement_day_invalid")
     if settlement_cycle == SettlementCycle.MONTHLY and settlement_day not in range(1, 29):
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Monthly settlement_day must be between 1 and 28.")
+        raise_app_error(status.HTTP_422_UNPROCESSABLE_ENTITY, "error.ledger.monthly_settlement_day_invalid")
 
 
 def _sync_visible_users(db: Session, ledger: Ledger, creator_id: int, assignments: list[dict[str, object]]) -> None:
@@ -40,10 +47,12 @@ def _sync_visible_users(db: Session, ledger: Ledger, creator_id: int, assignment
     valid_user_ids = {user.id for user in db.scalars(select(User).where(User.id.in_(list(by_user_id.keys()))))}
     missing_user_ids = sorted(set(by_user_id) - valid_user_ids)
     if missing_user_ids:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail=f"Unknown users in visible_users: {missing_user_ids}",
+        raise_app_error(
+            status.HTTP_422_UNPROCESSABLE_ENTITY,
+            "error.ledger.visible_users_unknown",
+            user_ids=",".join(str(user_id) for user_id in missing_user_ids),
         )
+
     existing = {item.user_id: item for item in ledger.accesses}
     for user_id, assignment in by_user_id.items():
         access_role = assignment["access_role"]
@@ -60,6 +69,7 @@ def _sync_visible_users(db: Session, ledger: Ledger, creator_id: int, assignment
                     updated_at=now,
                 )
             )
+
     for user_id, access in existing.items():
         if user_id not in by_user_id:
             db.delete(access)
@@ -73,7 +83,7 @@ def _validate_access_update_permissions(
 ) -> None:
     actor_role = get_ledger_role(db, actor, ledger.id)
     if actor_role != AccessRole.MANAGER:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Insufficient ledger permissions.")
+        raise_app_error(status.HTTP_403_FORBIDDEN, "error.ledger.insufficient_permissions")
 
     if ledger.created_by_user_id == actor.id:
         return
@@ -83,28 +93,19 @@ def _validate_access_update_permissions(
 
     actor_existing_role = existing_access_by_user_id.get(actor.id)
     if actor_existing_role is None:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Ledger access denied.")
+        raise_app_error(status.HTTP_403_FORBIDDEN, "error.ledger.access_denied")
 
     if next_access_by_user_id.get(actor.id) != actor_existing_role:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Managers cannot edit their own ledger access.",
-        )
+        raise_app_error(status.HTTP_403_FORBIDDEN, "error.ledger.manager_cannot_edit_self_access")
 
     for user_id, existing_role in existing_access_by_user_id.items():
         if existing_role == AccessRole.MANAGER and next_access_by_user_id.get(user_id) != AccessRole.MANAGER:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="Managers cannot edit other manager users.",
-            )
+            raise_app_error(status.HTTP_403_FORBIDDEN, "error.ledger.manager_cannot_edit_other_manager")
 
     for user_id, next_role in next_access_by_user_id.items():
         existing_role = existing_access_by_user_id.get(user_id)
         if next_role == AccessRole.MANAGER and existing_role != AccessRole.MANAGER:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="Only the ledger owner can assign manager access.",
-            )
+            raise_app_error(status.HTTP_403_FORBIDDEN, "error.ledger.owner_required_for_manager_assignment")
 
 
 def _preference_for_user(ledger: Ledger, user_id: int) -> LedgerUserPreference | None:
@@ -141,7 +142,7 @@ def get_ledger_detail(db: Session, ledger_id: int) -> Ledger:
         .where(Ledger.id == ledger_id)
     )
     if not ledger:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Ledger not found.")
+        raise_app_error(status.HTTP_404_NOT_FOUND, "error.ledger.not_found")
     return ledger
 
 
@@ -196,7 +197,7 @@ def delete_ledger(db: Session, ledger_id: int) -> None:
         .where(Ledger.id == ledger_id)
     )
     if not ledger:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Ledger not found.")
+        raise_app_error(status.HTTP_404_NOT_FOUND, "error.ledger.not_found")
 
     attachment_paths = [attachment.file_path for attachment in ledger.attachments]
     db.delete(ledger)
@@ -281,7 +282,7 @@ def create_ledger_member(db: Session, ledger_id: int, payload: LedgerMemberCreat
 def update_ledger_member(db: Session, ledger_id: int, member_id: int, payload: LedgerMemberUpdate) -> LedgerMember:
     member = db.get(LedgerMember, member_id)
     if not member or member.ledger_id != ledger_id:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Ledger member not found.")
+        raise_app_error(status.HTTP_404_NOT_FOUND, "error.ledger.member.not_found")
     for field, value in payload.model_dump(exclude_unset=True).items():
         setattr(member, field, value)
     member.updated_at = utcnow()
@@ -293,7 +294,7 @@ def update_ledger_member(db: Session, ledger_id: int, member_id: int, payload: L
 def delete_ledger_member(db: Session, ledger_id: int, member_id: int) -> None:
     member = db.get(LedgerMember, member_id)
     if not member or member.ledger_id != ledger_id:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Ledger member not found.")
+        raise_app_error(status.HTTP_404_NOT_FOUND, "error.ledger.member.not_found")
 
     related_expense_id = db.scalar(
         select(Expense.id)
@@ -310,10 +311,7 @@ def delete_ledger_member(db: Session, ledger_id: int, member_id: int) -> None:
         .limit(1)
     )
     if related_expense_id is not None:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="该成员已有相关账目，无法删除。",
-        )
+        raise_app_error(status.HTTP_409_CONFLICT, "error.ledger.member.has_related_expenses")
 
     related_transfer_id = db.scalar(
         select(SettlementTransfer.id)
@@ -328,10 +326,7 @@ def delete_ledger_member(db: Session, ledger_id: int, member_id: int) -> None:
         .limit(1)
     )
     if related_transfer_id is not None:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="该成员已有相关结算记录，无法删除。",
-        )
+        raise_app_error(status.HTTP_409_CONFLICT, "error.ledger.member.has_related_settlements")
 
     db.delete(member)
     db.commit()

@@ -10,7 +10,9 @@ import { Button, Drawer, Empty, Input, Space, Tag, Typography } from 'antd';
 import { useLayoutEffect, useRef, useState } from 'react';
 
 import { api } from '../../api/client';
+import { formatAccessRole } from '../../app/format';
 import type { CurrentUser, Ledger } from '../../api/types';
+import { useI18n } from '../../i18n';
 import { MobilePanelCard, MobileSectionCard } from '../components/MobileCard';
 import { MobileFab } from '../components/MobileFab';
 import { MobilePage } from '../components/MobilePage';
@@ -23,16 +25,26 @@ interface MobileLedgersPageProps {
   user: CurrentUser;
 }
 
-function sortLedgers(ledgers: Ledger[]) {
+function sortLedgers(ledgers: Ledger[], locale: string) {
   return [...ledgers].sort((left, right) => {
     if (left.is_pinned !== right.is_pinned) {
       return left.is_pinned ? -1 : 1;
     }
-    return left.name.localeCompare(right.name, 'zh-CN');
+    return left.name.localeCompare(right.name, locale);
   });
 }
 
+function getSettlementTagText(ledger: Ledger, t: (key: string) => string) {
+  if (ledger.settlement_mode === 'manual') {
+    return t('ui.ledgers.settlement_mode_manual');
+  }
+  return ledger.settlement_cycle === 'weekly'
+    ? t('ui.ledgers.settlement_mode_scheduled_weekly')
+    : t('ui.ledgers.settlement_mode_scheduled_monthly');
+}
+
 export function MobileLedgersPage({ user }: MobileLedgersPageProps) {
+  const { locale, t } = useI18n();
   const navigate = useMobileNavigate();
   const queryClient = useQueryClient();
   const [searchOpen, setSearchOpen] = useState(false);
@@ -90,6 +102,7 @@ export function MobileLedgersPage({ user }: MobileLedgersPageProps) {
         ledger.currency.toLowerCase().includes(normalizedKeyword)
       );
     }),
+    locale,
   );
   const visibleLedgers = filteredLedgers.filter((ledger) => !ledger.is_archived);
   const archivedLedgers = filteredLedgers.filter((ledger) => ledger.is_archived);
@@ -148,17 +161,15 @@ export function MobileLedgersPage({ user }: MobileLedgersPageProps) {
         <div className="mobile-ledger-main">
           <div className="mobile-ledger-title-row">
             <Typography.Text className="mobile-ledger-title">{ledger.name}</Typography.Text>
-            {ledger.is_pinned ? <Tag color="gold">置顶</Tag> : null}
+            {ledger.is_pinned ? <Tag color="gold">{t('ui.ledgers.pinned_tag')}</Tag> : null}
           </div>
           <Space size={[6, 6]} wrap>
             <Tag>{ledger.currency}</Tag>
-            <Tag color="blue">{ledger.current_user_role}</Tag>
+            <Tag color="blue">{formatAccessRole(ledger.current_user_role)}</Tag>
             {!archived ? (
-              ledger.settlement_mode === 'scheduled' ? (
-                <Tag color="purple">{ledger.settlement_cycle === 'weekly' ? '每周结算' : '每月结算'}</Tag>
-              ) : (
-                <Tag>手动结算</Tag>
-              )
+              <Tag color={ledger.settlement_mode === 'scheduled' ? 'purple' : 'default'}>
+                {getSettlementTagText(ledger, t)}
+              </Tag>
             ) : null}
           </Space>
         </div>
@@ -168,7 +179,7 @@ export function MobileLedgersPage({ user }: MobileLedgersPageProps) {
 
   return (
     <MobilePage
-      title="账本"
+      title={t('ui.ledgers.title')}
       floatingAction={
         <MobileFab
           draggable={false}
@@ -211,18 +222,24 @@ export function MobileLedgersPage({ user }: MobileLedgersPageProps) {
     >
       {searchOpen ? (
         <MobilePanelCard>
-          <Input allowClear size="large" placeholder="搜索账本" value={keyword} onChange={(event) => setKeyword(event.target.value)} />
+          <Input
+            allowClear
+            size="large"
+            placeholder={t('ui.mobile_ledgers.search_placeholder')}
+            value={keyword}
+            onChange={(event) => setKeyword(event.target.value)}
+          />
         </MobilePanelCard>
       ) : null}
 
       <section className="mobile-stack">
         {ledgersQuery.isLoading ? (
           <MobilePanelCard>
-            <Typography.Text type="secondary">正在加载账本...</Typography.Text>
+            <Typography.Text type="secondary">{t('ui.mobile_ledgers.loading')}</Typography.Text>
           </MobilePanelCard>
         ) : visibleLedgers.length === 0 ? (
           <MobilePanelCard>
-            <Empty description="当前没有可用账本" image={Empty.PRESENTED_IMAGE_SIMPLE} />
+            <Empty description={t('ui.ledgers.empty_visible')} image={Empty.PRESENTED_IMAGE_SIMPLE} />
           </MobilePanelCard>
         ) : (
           visibleLedgers.map((ledger) => (
@@ -232,7 +249,7 @@ export function MobileLedgersPage({ user }: MobileLedgersPageProps) {
                 {
                   key: 'pin',
                   icon: <PushpinOutlined />,
-                  label: ledger.is_pinned ? '取消置顶' : '置顶',
+                  label: ledger.is_pinned ? t('ui.ledgers.unpin') : t('ui.ledgers.pin'),
                   onClick: () =>
                     preferenceMutation.mutate({
                       ledgerId: ledger.id,
@@ -242,7 +259,7 @@ export function MobileLedgersPage({ user }: MobileLedgersPageProps) {
                 {
                   key: 'archive',
                   icon: <InboxOutlined />,
-                  label: '归档',
+                  label: t('ui.ledgers.archive'),
                   tone: 'warning',
                   onClick: () =>
                     preferenceMutation.mutate({
@@ -255,7 +272,7 @@ export function MobileLedgersPage({ user }: MobileLedgersPageProps) {
                       {
                         key: 'delete',
                         icon: <DeleteOutlined />,
-                        label: '删除',
+                        label: t('ui.common.delete'),
                         tone: 'danger' as const,
                         onClick: () => navigate(`/mobile/ledgers/${ledger.id}/delete`),
                       },
@@ -271,8 +288,8 @@ export function MobileLedgersPage({ user }: MobileLedgersPageProps) {
 
       {archivedLedgers.length > 0 ? (
         <MobileSectionCard
-          title="已归档账本"
-          count={<Typography.Text type="secondary">{`${archivedLedgers.length} 个`}</Typography.Text>}
+          title={t('ui.ledgers.archived_title')}
+          count={<Typography.Text type="secondary">{t('ui.mobile_ledgers.count', { count: archivedLedgers.length })}</Typography.Text>}
           expanded={archivedExpanded}
           onToggle={() => setArchivedExpanded((value) => !value)}
           bodyClassName="mobile-archived-list"
@@ -284,7 +301,7 @@ export function MobileLedgersPage({ user }: MobileLedgersPageProps) {
                 {
                   key: 'unarchive',
                   icon: <InboxOutlined />,
-                  label: '取消归档',
+                  label: t('ui.ledgers.unarchive'),
                   tone: 'warning',
                   onClick: () =>
                     preferenceMutation.mutate({
@@ -297,7 +314,7 @@ export function MobileLedgersPage({ user }: MobileLedgersPageProps) {
                       {
                         key: 'delete',
                         icon: <DeleteOutlined />,
-                        label: '删除',
+                        label: t('ui.common.delete'),
                         tone: 'danger' as const,
                         onClick: () => navigate(`/mobile/ledgers/${ledger.id}/delete`),
                       },
@@ -322,7 +339,7 @@ export function MobileLedgersPage({ user }: MobileLedgersPageProps) {
       >
         <div className="mobile-stack">
           <Typography.Title level={5} style={{ margin: 0 }}>
-            选择快捷记账默认账本
+            {t('ui.mobile_ledgers.quick_entry_picker_title')}
           </Typography.Title>
           {writableLedgers.length > 0 ? (
             writableLedgers.map((ledger) => {
@@ -338,12 +355,12 @@ export function MobileLedgersPage({ user }: MobileLedgersPageProps) {
                   }}
                 >
                   <span>{ledger.name}</span>
-                  {active ? <Tag color="blue">当前默认</Tag> : null}
+                  {active ? <Tag color="blue">{t('ui.mobile_ledgers.quick_entry_default')}</Tag> : null}
                 </button>
               );
             })
           ) : (
-            <Typography.Text type="secondary">当前没有可直接记账的账本。</Typography.Text>
+            <Typography.Text type="secondary">{t('ui.mobile_ledgers.quick_entry_empty')}</Typography.Text>
           )}
         </div>
       </Drawer>

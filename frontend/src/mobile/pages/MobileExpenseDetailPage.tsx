@@ -1,4 +1,4 @@
-﻿import { FileSearchOutlined } from '@ant-design/icons';
+import { FileSearchOutlined } from '@ant-design/icons';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button, Empty, Tag, Typography } from 'antd';
 import { useMemo } from 'react';
@@ -14,7 +14,8 @@ import type {
   ReceiptJob,
 } from '../../api/types';
 import { canMutateExpense } from '../../app/expensePermissions';
-import { formatCents, formatDateTime } from '../../app/format';
+import { formatCents, formatDateTime, formatMemberFallback, formatPayerMode } from '../../app/format';
+import { useI18n } from '../../i18n';
 import { MobileCardTitle, MobilePanelCard } from '../components/MobileCard';
 import { MobilePage } from '../components/MobilePage';
 import { useMobileNavigate } from '../navigation';
@@ -25,11 +26,8 @@ function buildAttachmentFileUrl(ledgerId: string, attachmentId: number) {
   return `/api/ledgers/${ledgerId}/attachments/${attachmentId}/file`;
 }
 
-function payerModeLabel(mode: Expense['payer_mode']) {
-  return mode === 'multi' ? '多人付款' : '单人付款';
-}
-
 export function MobileExpenseDetailPage() {
+  const { t } = useI18n();
   const { ledgerId, expenseId } = useParams();
   const location = useLocation();
   const navigate = useMobileNavigate();
@@ -79,7 +77,8 @@ export function MobileExpenseDetailPage() {
   const commonShares = expense?.allocation_input?.common_shares ?? [];
   const attachments = (attachmentsQuery.data ?? []).filter((attachment) => attachment.expense_id === expense?.id);
   const currentUser = queryClient.getQueryData<CurrentUser>(['session']) ?? null;
-  const canEdit = !readonly && expense && currentUser ? canMutateExpense(expense, ledger?.current_user_role, currentUser.id) : false;
+  const canEdit =
+    !readonly && expense && currentUser ? canMutateExpense(expense, ledger?.current_user_role, currentUser.id) : false;
 
   const latestReceiptJobMap = useMemo(() => {
     const map = new Map<number, ReceiptJob>();
@@ -94,43 +93,47 @@ export function MobileExpenseDetailPage() {
 
   return (
     <MobilePage
-      title="账单详情"
+      title={t('ui.expense_detail.title')}
       leftMode="back"
       backFallback={ledgerId ? `/mobile/ledgers/${ledgerId}` : '/mobile/ledgers'}
       stickyFooter={
         canEdit ? (
           <Button type="primary" block onClick={() => navigate(`/mobile/ledgers/${ledgerId}/expenses/${expenseId}/edit`)}>
-            编辑账单
+            {t('ui.common.edit')}
           </Button>
         ) : null
       }
     >
       {expenseQuery.isLoading ? (
         <MobilePanelCard>
-          <Typography.Text type="secondary">正在加载账单...</Typography.Text>
+          <Typography.Text type="secondary">{t('ui.mobile_expense_detail.loading')}</Typography.Text>
         </MobilePanelCard>
       ) : !expense ? (
         <MobilePanelCard>
-          <Empty description="账单不存在" image={Empty.PRESENTED_IMAGE_SIMPLE} />
+          <Empty description={t('ui.mobile_expense_detail.empty')} image={Empty.PRESENTED_IMAGE_SIMPLE} />
         </MobilePanelCard>
       ) : (
         <div className="mobile-stack">
           <section className="mobile-surface-card mobile-detail-hero">
             <div className="mobile-detail-hero-meta">
               <div>
-                <Typography.Text type="secondary">账单金额</Typography.Text>
+                <Typography.Text type="secondary">{t('ui.mobile_expense_detail.amount_label')}</Typography.Text>
                 <div className="mobile-detail-hero-amount">
                   {formatCents(expense.total_amount_cents)} {expense.currency}
                 </div>
               </div>
-              {expense.is_locked ? <Tag color="green">已结清</Tag> : <Tag color="blue">未结清</Tag>}
+              {expense.is_locked ? (
+                <Tag color="green">{t('ui.mobile_expense_detail.status_settled')}</Tag>
+              ) : (
+                <Tag color="blue">{t('ui.mobile_expense_detail.status_unsettled')}</Tag>
+              )}
             </div>
 
             {expense.shares.length > 0 ? (
               <div className="mobile-chip-row" style={{ marginTop: 16 }}>
                 {expense.shares.map((share) => (
                   <span key={`hero-share-${share.member_id}`} className="mobile-chip">
-                    {memberNameMap.get(share.member_id) ?? `成员 ${share.member_id}`}
+                    {memberNameMap.get(share.member_id) ?? formatMemberFallback(share.member_id)}
                     <strong>{formatCents(share.amount_cents)}</strong>
                   </span>
                 ))}
@@ -139,19 +142,19 @@ export function MobileExpenseDetailPage() {
 
             <div className="mobile-detail-grid" style={{ marginTop: 16 }}>
               <div className="mobile-detail-cell">
-                <div className="mobile-detail-label">日期时间</div>
+                <div className="mobile-detail-label">{t('ui.common.datetime')}</div>
                 <div className="mobile-detail-value">{formatDateTime(expense.expense_date)}</div>
               </div>
               <div className="mobile-detail-cell">
-                <div className="mobile-detail-label">付款模式</div>
-                <div className="mobile-detail-value">{payerModeLabel(expense.payer_mode)}</div>
+                <div className="mobile-detail-label">{t('ui.expense_detail.payer_mode_label')}</div>
+                <div className="mobile-detail-value">{formatPayerMode(expense.payer_mode)}</div>
               </div>
             </div>
 
             {expense.note ? (
               <div className="mobile-subcard" style={{ marginTop: 16 }}>
                 <div className="mobile-subcard-header">
-                  <div className="mobile-detail-label">备注</div>
+                  <div className="mobile-detail-label">{t('ui.common.note')}</div>
                 </div>
                 <Typography.Paragraph style={{ marginBottom: 0, whiteSpace: 'pre-wrap' }}>{expense.note}</Typography.Paragraph>
               </div>
@@ -159,11 +162,11 @@ export function MobileExpenseDetailPage() {
           </section>
 
           <MobilePanelCard>
-            <MobileCardTitle>付款信息</MobileCardTitle>
+            <MobileCardTitle>{t('ui.expense_detail.payment_info')}</MobileCardTitle>
             <div className="mobile-kv-list">
               {displayPayers.map((payer, index) => (
                 <div key={`${payer.member_id}-${index}`} className="mobile-kv-row">
-                  <div className="mobile-kv-title">{memberNameMap.get(payer.member_id) ?? `成员 ${payer.member_id}`}</div>
+                  <div className="mobile-kv-title">{memberNameMap.get(payer.member_id) ?? formatMemberFallback(payer.member_id)}</div>
                   <div className="mobile-kv-value">
                     {formatCents(payer.amount_cents)} {expense.currency}
                   </div>
@@ -174,11 +177,11 @@ export function MobileExpenseDetailPage() {
 
           {directShares.length > 0 ? (
             <MobilePanelCard>
-              <MobileCardTitle>分摊</MobileCardTitle>
+              <MobileCardTitle>{t('ui.expense_detail.direct_shares')}</MobileCardTitle>
               <div className="mobile-kv-list">
                 {directShares.map((share) => (
                   <div key={`share-${share.member_id}-${share.amount_cents}`} className="mobile-kv-row">
-                    <div className="mobile-kv-title">{memberNameMap.get(share.member_id) ?? `成员 ${share.member_id}`}</div>
+                    <div className="mobile-kv-title">{memberNameMap.get(share.member_id) ?? formatMemberFallback(share.member_id)}</div>
                     <div className="mobile-kv-value">
                       {formatCents(share.amount_cents)} {expense.currency}
                     </div>
@@ -190,12 +193,12 @@ export function MobileExpenseDetailPage() {
 
           {commonShares.length > 0 ? (
             <MobilePanelCard>
-              <MobileCardTitle>公摊</MobileCardTitle>
+              <MobileCardTitle>{t('ui.expense_detail.common_shares')}</MobileCardTitle>
               <div className="mobile-stack compact">
                 {commonShares.map((commonShare, index) => (
                   <div key={`common-share-${index}`} className="mobile-subcard">
                     <div className="mobile-subcard-header">
-                      <strong>{`公摊 ${index + 1}`}</strong>
+                      <strong>{t('ui.expense_detail.common_share_index', { index: index + 1 })}</strong>
                       <span>
                         {formatCents(commonShare.amount_cents)} {expense.currency}
                       </span>
@@ -204,9 +207,9 @@ export function MobileExpenseDetailPage() {
                       {commonShare.participants.map((participant) => (
                         <div key={`${index}-${participant.member_id}`} className="mobile-kv-row">
                           <div className="mobile-kv-title">
-                            {memberNameMap.get(participant.member_id) ?? `成员 ${participant.member_id}`}
+                            {memberNameMap.get(participant.member_id) ?? formatMemberFallback(participant.member_id)}
                           </div>
-                          <div className="mobile-kv-caption">{`权重 ${participant.weight}`}</div>
+                          <div className="mobile-kv-caption">{t('ui.expense_detail.weight', { weight: participant.weight })}</div>
                         </div>
                       ))}
                     </div>
@@ -218,7 +221,7 @@ export function MobileExpenseDetailPage() {
 
           {attachments.length > 0 ? (
             <MobilePanelCard>
-              <MobileCardTitle>已绑定票据</MobileCardTitle>
+              <MobileCardTitle>{t('ui.mobile_expense_detail.bound_receipts')}</MobileCardTitle>
               <div className="mobile-stack compact">
                 {attachments.map((attachment) => {
                   const latestJob = latestReceiptJobMap.get(attachment.id) ?? null;

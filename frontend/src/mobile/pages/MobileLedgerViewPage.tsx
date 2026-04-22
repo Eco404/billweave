@@ -5,7 +5,7 @@ import {
   SettingOutlined,
 } from '@ant-design/icons';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Button, DatePicker, Drawer, Empty, Input, Select, Typography } from 'antd';
+import { Button, DatePicker, Drawer, Empty, Input, Select, Typography, message } from 'antd';
 import dayjs from 'dayjs';
 import type { Dayjs } from 'dayjs';
 import { useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -15,18 +15,19 @@ import { api } from '../../api/client';
 import type { Attachment, CurrentUser, Expense, ExpenseDraft, ExpensePage, Ledger, LedgerMember, ReceiptJob } from '../../api/types';
 import { canMutateExpense } from '../../app/expensePermissions';
 import { formatCents, formatDraftRemainingTime, parseApiDateTime } from '../../app/format';
+import { useI18n } from '../../i18n';
 import { MobileFab } from '../components/MobileFab';
 import { MobilePage } from '../components/MobilePage';
 import { SwipeRow } from '../components/SwipeRow';
 import { useMobileNavigate, useMobileRouteState } from '../navigation';
 import {
-  MOBILE_WEEKDAY_LABELS,
   buildMemberNameMap,
   canManageLedger,
   canPreviewLedger,
   canWriteLedger,
   getExpenseDetailText,
   getExpensePayerText,
+  getMobileWeekdayLabels,
   groupExpensesByMonth,
 } from '../presentation';
 
@@ -84,6 +85,7 @@ function buildStoredDateRange(dateFromIso: string | null, dateToIso: string | nu
 }
 
 export function MobileLedgerViewPage() {
+  const { t } = useI18n();
   const { ledgerId } = useParams();
   const navigate = useMobileNavigate();
   const queryClient = useQueryClient();
@@ -107,6 +109,7 @@ export function MobileLedgerViewPage() {
   const deferredKeyword = useDeferredValue(keyword.trim());
   const dateFromIso = dateRange?.[0]?.toISOString() ?? null;
   const dateToIso = dateRange?.[1]?.toISOString() ?? null;
+  const weekdayLabels = useMemo(() => getMobileWeekdayLabels(), [t]);
 
   const ledgerQuery = useQuery({
     queryKey: ['ledger', ledgerId],
@@ -178,6 +181,42 @@ export function MobileLedgerViewPage() {
     getNextPageParam: (lastPage) => (lastPage.has_more ? lastPage.next_offset ?? undefined : undefined),
   });
 
+  const deleteMutation = useMutation({
+    mutationFn: (expenseId: number) => api.delete(`/ledgers/${ledgerId}/expenses/${expenseId}`),
+    onSuccess: async () => {
+      message.success(t('message.expense.deleted'));
+      await queryClient.invalidateQueries({ queryKey: ['expenses', ledgerId] });
+      await queryClient.invalidateQueries({ queryKey: ['expenses-page', ledgerId] });
+      await queryClient.invalidateQueries({ queryKey: ['balances', ledgerId] });
+      await queryClient.invalidateQueries({ queryKey: ['attachments', ledgerId] });
+      await queryClient.invalidateQueries({ queryKey: ['receipt-jobs', ledgerId] });
+    },
+    onError: (error) => {
+      message.error(error instanceof Error ? error.message : t('ui.ledger_view.delete_failed'));
+    },
+  });
+
+  const deleteDraftMutation = useMutation({
+    mutationFn: async ({ draftId, attachmentId, deleteMode }: Pick<DraftCardItem, 'draftId' | 'attachmentId' | 'deleteMode'>) => {
+      if (deleteMode === 'draft' && draftId != null) {
+        await api.delete(`/ledgers/${ledgerId}/expense-drafts/${draftId}`);
+        return;
+      }
+      if (attachmentId != null) {
+        await api.delete(`/ledgers/${ledgerId}/attachments/${attachmentId}`);
+      }
+    },
+    onSuccess: async () => {
+      message.success(t('ui.ledger_view.draft_deleted'));
+      await queryClient.invalidateQueries({ queryKey: ['expense-drafts', ledgerId] });
+      await queryClient.invalidateQueries({ queryKey: ['attachments', ledgerId] });
+      await queryClient.invalidateQueries({ queryKey: ['receipt-jobs', ledgerId] });
+    },
+    onError: (error) => {
+      message.error(error instanceof Error ? error.message : t('ui.ledger_view.draft_delete_failed'));
+    },
+  });
+
   const ledger = ledgerQuery.data ?? null;
   const currentUser = queryClient.getQueryData<CurrentUser>(['session']) ?? null;
   const members = membersQuery.data ?? [];
@@ -207,23 +246,6 @@ export function MobileLedgerViewPage() {
     setDateRange(null);
   };
 
-  const deleteDraftMutation = useMutation({
-    mutationFn: async ({ draftId, attachmentId, deleteMode }: Pick<DraftCardItem, 'draftId' | 'attachmentId' | 'deleteMode'>) => {
-      if (deleteMode === 'draft' && draftId != null) {
-        await api.delete(`/ledgers/${ledgerId}/expense-drafts/${draftId}`);
-        return;
-      }
-      if (attachmentId != null) {
-        await api.delete(`/ledgers/${ledgerId}/attachments/${attachmentId}`);
-      }
-    },
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ['expense-drafts', ledgerId] });
-      await queryClient.invalidateQueries({ queryKey: ['attachments', ledgerId] });
-      await queryClient.invalidateQueries({ queryKey: ['receipt-jobs', ledgerId] });
-    },
-  });
-
   const loadedExpenses = useMemo(
     () => expensesQuery.data?.pages.flatMap((page) => page.items) ?? [],
     [expensesQuery.data],
@@ -240,16 +262,16 @@ export function MobileLedgerViewPage() {
       const attachment = draft.attachment_id != null ? attachmentMap.get(draft.attachment_id) ?? null : null;
       const latestJob = draft.attachment_id != null ? attachmentLatestJobMap.get(draft.attachment_id) ?? null : null;
       const note = typeof draft.payload_json?.note === 'string' ? draft.payload_json.note.trim() : '';
-      const title = attachment?.file_name || note || '未命名草稿';
+      const title = attachment?.file_name || note || t('ui.ledger_view.draft_title_fallback');
       const statusText = attachment
         ? latestJob?.status === 'done'
-          ? '已解析'
+          ? t('ui.ledger_view.draft_status.parsed')
           : latestJob?.status === 'failed'
-            ? '解析失败'
+            ? t('ui.ledger_view.draft_status.failed')
             : latestJob?.status === 'processing' || latestJob?.status === 'queued'
-              ? '解析中'
-              : '未解析'
-        : '已保存草稿';
+              ? t('ui.ledger_view.draft_status.processing')
+              : t('ui.ledger_view.draft_status.not_parsed')
+        : t('ui.ledger_view.draft_status.saved');
 
       return {
         key: `draft-${draft.id}`,
@@ -274,12 +296,12 @@ export function MobileLedgerViewPage() {
         const latestJob = attachmentLatestJobMap.get(attachment.id) ?? null;
         const statusText =
           latestJob?.status === 'done'
-            ? '已解析'
+            ? t('ui.ledger_view.draft_status.parsed')
             : latestJob?.status === 'failed'
-              ? '解析失败'
+              ? t('ui.ledger_view.draft_status.failed')
               : latestJob?.status === 'processing' || latestJob?.status === 'queued'
-                ? '解析中'
-                : '未解析';
+                ? t('ui.ledger_view.draft_status.processing')
+                : t('ui.ledger_view.draft_status.not_parsed');
 
         return {
           key: `attachment-${attachment.id}`,
@@ -305,9 +327,11 @@ export function MobileLedgerViewPage() {
     expenseDraftsQuery.data,
     ledger?.draft_auto_cleanup_enabled,
     ledger?.draft_expiry_hours,
+    t,
   ]);
 
   const monthGroups = useMemo(() => groupExpensesByMonth(loadedExpenses), [loadedExpenses]);
+
   useEffect(() => {
     setStoredPageState({
       draftsExpanded,
@@ -381,9 +405,9 @@ export function MobileLedgerViewPage() {
 
   if (!ledgerId) {
     return (
-      <MobilePage title="账单" leftMode="back" backFallback="/mobile/ledgers">
+      <MobilePage title={t('ui.shell.ledger')} leftMode="back" backFallback="/mobile/ledgers">
         <div className="mobile-surface-card mobile-panel">
-          <Typography.Text type="secondary">账本不存在。</Typography.Text>
+          <Typography.Text type="secondary">{t('ui.ledgers.not_found')}</Typography.Text>
         </div>
       </MobilePage>
     );
@@ -391,16 +415,13 @@ export function MobileLedgerViewPage() {
 
   return (
     <MobilePage
-      title="账单"
+      title={t('ui.shell.ledger')}
       subtitle={ledger?.name ?? ''}
       leftMode="back"
       backFallback="/mobile/ledgers"
       floatingAction={
         canCreateOrEdit ? (
-          <MobileFab
-            draggable={false}
-            onClick={() => navigate(`/mobile/ledgers/${ledgerId}/expenses/new`)}
-          >
+          <MobileFab draggable={false} onClick={() => navigate(`/mobile/ledgers/${ledgerId}/expenses/new`)}>
             <PlusOutlined />
           </MobileFab>
         ) : null
@@ -433,14 +454,14 @@ export function MobileLedgerViewPage() {
           <Input
             allowClear
             size="large"
-            placeholder="搜索付款人、明细或备注"
+            placeholder={t('ui.ledger_view.search_placeholder')}
             value={keyword}
             onChange={(event) => setKeyword(event.target.value)}
           />
           <Select
             allowClear
             size="large"
-            placeholder="按付款成员筛选"
+            placeholder={t('ui.ledger_view.payer_member')}
             value={payerMemberId}
             onChange={(value) => setPayerMemberId(value)}
             options={members.map((member) => ({ value: member.id, label: member.name }))}
@@ -448,7 +469,7 @@ export function MobileLedgerViewPage() {
           <Select
             allowClear
             size="large"
-            placeholder="按消费成员筛选"
+            placeholder={t('ui.ledger_view.consumer_member')}
             value={consumerMemberId}
             onChange={(value) => setConsumerMemberId(value)}
             options={members.map((member) => ({ value: member.id, label: member.name }))}
@@ -458,9 +479,9 @@ export function MobileLedgerViewPage() {
             value={lockedFilter}
             onChange={setLockedFilter}
             options={[
-              { value: 'all', label: '全部状态' },
-              { value: 'unlocked', label: '未结算' },
-              { value: 'locked', label: '已结算' },
+              { value: 'all', label: t('ui.ledger_view.locked_filter.all') },
+              { value: 'unlocked', label: t('ui.ledger_view.locked_filter.unlocked') },
+              { value: 'locked', label: t('ui.ledger_view.locked_filter.locked') },
             ]}
           />
           <DatePicker.RangePicker
@@ -476,14 +497,14 @@ export function MobileLedgerViewPage() {
         <section className="mobile-surface-card">
           <div className="mobile-section-header">
             <div className="mobile-section-title">
-              <strong>{`账单草稿 (${draftCards.length})`}</strong>
+              <strong>{t('ui.ledger_view.drafts_title', { count: draftCards.length })}</strong>
             </div>
             <button
               type="button"
               className="mobile-section-toggle"
               onClick={() => setDraftsExpanded((current) => !current)}
             >
-              {draftsExpanded ? '收起' : '展开'}
+              {draftsExpanded ? t('ui.common.collapse') : t('ui.common.expand')}
             </button>
           </div>
 
@@ -506,7 +527,7 @@ export function MobileLedgerViewPage() {
                         {
                           key: 'delete',
                           icon: <DeleteOutlined />,
-                          label: '删除',
+                          label: t('ui.common.delete'),
                           tone: 'danger',
                           onClick: () =>
                             deleteDraftMutation.mutate({
@@ -525,10 +546,12 @@ export function MobileLedgerViewPage() {
                               {[
                                 draft.statusText,
                                 draftDate || null,
-                                showDraftRemainingTime ? `剩余 ${draft.remainingText}` : null,
+                                showDraftRemainingTime
+                                  ? t('ui.mobile_ledger_view.remaining_time', { value: draft.remainingText })
+                                  : null,
                               ]
                                 .filter(Boolean)
-                                .join(' · ')}
+                                .join(' / ')}
                             </div>
                           </div>
                         </div>
@@ -544,15 +567,15 @@ export function MobileLedgerViewPage() {
 
       {expensesQuery.isLoading ? (
         <div className="mobile-surface-card mobile-panel">
-          <Typography.Text type="secondary">正在加载账单...</Typography.Text>
+          <Typography.Text type="secondary">{t('ui.mobile_ledger_view.loading')}</Typography.Text>
         </div>
       ) : expensesQuery.isError ? (
         <div className="mobile-surface-card mobile-panel">
-          <Typography.Text type="secondary">账单加载失败，请稍后重试。</Typography.Text>
+          <Typography.Text type="secondary">{t('ui.mobile_ledger_view.load_failed')}</Typography.Text>
         </div>
       ) : monthGroups.length === 0 ? (
         <div className="mobile-surface-card mobile-panel">
-          <Empty description="当前没有已保存账单" image={Empty.PRESENTED_IMAGE_SIMPLE} />
+          <Empty description={t('ui.mobile_ledger_view.empty')} image={Empty.PRESENTED_IMAGE_SIMPLE} />
         </div>
       ) : (
         <section className="mobile-stack">
@@ -569,7 +592,7 @@ export function MobileLedgerViewPage() {
                     setExpandedMonths((current) => ({ ...current, [group.key]: !current[group.key] }))
                   }
                 >
-                  {expandedMonths[group.key] ? '收起' : '展开'}
+                  {expandedMonths[group.key] ? t('ui.common.collapse') : t('ui.common.expand')}
                 </button>
               </div>
 
@@ -586,19 +609,21 @@ export function MobileLedgerViewPage() {
                           >
                             <div className="mobile-expense-date">
                               <strong>{expenseDate?.format('DD') ?? '--'}</strong>
-                              <span>{expenseDate ? MOBILE_WEEKDAY_LABELS[expenseDate.day()] : '-'}</span>
+                              <span>{expenseDate ? weekdayLabels[expenseDate.day()] : '-'}</span>
                             </div>
                             <div className="mobile-expense-main">
                               <div className="mobile-expense-line primary">{getExpensePayerText(expense, memberNameMap)}</div>
                               <div className="mobile-expense-line secondary">
-                                {getExpenseDetailText(expense, memberNameMap) || '无分摊条目'}
+                                {getExpenseDetailText(expense, memberNameMap) || t('ui.mobile_finance.no_shares')}
                               </div>
                               <div className="mobile-expense-line tertiary">
-                                {expense.note ? `${expenseDate?.format('HH:mm') ?? '--:--'} · ${expense.note}` : expenseDate?.format('HH:mm') ?? '--:--'}
+                                {expense.note
+                                  ? `${expenseDate?.format('HH:mm') ?? '--:--'} · ${expense.note}`
+                                  : expenseDate?.format('HH:mm') ?? '--:--'}
                               </div>
                             </div>
                             <div className="mobile-expense-side">
-                              {expense.is_locked ? <div className="mobile-expense-settled">已结清</div> : null}
+                              {expense.is_locked ? <div className="mobile-expense-settled">{t('ui.ledger_view.settled_tag')}</div> : null}
                               <div className="mobile-expense-amount">{formatCents(expense.total_amount_cents)}</div>
                             </div>
                           </div>
@@ -620,7 +645,7 @@ export function MobileLedgerViewPage() {
                             {
                               key: 'delete',
                               icon: <DeleteOutlined />,
-                              label: '删除',
+                              label: t('ui.common.delete'),
                               tone: 'danger',
                               onClick: () => navigate(`/mobile/ledgers/${ledgerId}/expenses/${expense.id}/delete`),
                             },
@@ -642,10 +667,10 @@ export function MobileLedgerViewPage() {
         <div ref={loadMoreRef} className="mobile-surface-card mobile-panel">
           <Typography.Text type="secondary">
             {expensesQuery.isFetchingNextPage
-              ? '正在继续加载更多账单...'
+              ? t('ui.mobile_ledger_view.loading_more')
               : expensesQuery.hasNextPage
-                ? `已加载最新 ${loadedExpenses.length} 条，继续下滑可加载更多`
-                : `已加载全部 ${loadedExpenses.length} 条账单`}
+                ? t('ui.mobile_ledger_view.has_more', { count: loadedExpenses.length })
+                : t('ui.mobile_ledger_view.all_loaded', { count: loadedExpenses.length })}
           </Typography.Text>
         </div>
       ) : null}
@@ -668,7 +693,7 @@ export function MobileLedgerViewPage() {
       >
         <div className="mobile-stack">
           <Typography.Title level={5} style={{ margin: 0 }}>
-            账本操作
+            {t('ui.mobile_ledger_view.tools_title')}
           </Typography.Title>
           {canEditLedger ? (
             <button
@@ -677,8 +702,8 @@ export function MobileLedgerViewPage() {
               onClick={() => queueToolsNavigation(`/mobile/ledgers/${ledgerId}/edit`)}
             >
               <div className="mobile-sheet-option-main">
-                <div className="mobile-simple-row-title">账本设置</div>
-                <div className="mobile-simple-row-caption">修改账本信息、结算规则和可见用户</div>
+                <div className="mobile-simple-row-title">{t('ui.common.settings')}</div>
+                <div className="mobile-simple-row-caption">{t('ui.mobile_ledger_view.settings_caption')}</div>
               </div>
             </button>
           ) : null}
@@ -688,8 +713,8 @@ export function MobileLedgerViewPage() {
             onClick={() => queueToolsNavigation(`/mobile/ledgers/${ledgerId}/manage`)}
           >
             <div className="mobile-sheet-option-main">
-              <div className="mobile-simple-row-title">账本管理</div>
-              <div className="mobile-simple-row-caption">查看成员、余额和结算历史</div>
+              <div className="mobile-simple-row-title">{t('ui.common.manage')}</div>
+              <div className="mobile-simple-row-caption">{t('ui.mobile_ledger_view.manage_caption')}</div>
             </div>
           </button>
           <button
@@ -699,8 +724,8 @@ export function MobileLedgerViewPage() {
             onClick={() => queueToolsNavigation(`/mobile/ledgers/${ledgerId}/settlements/preview`)}
           >
             <div className="mobile-sheet-option-main">
-              <div className="mobile-simple-row-title">结算预览</div>
-              <div className="mobile-simple-row-caption">生成当前未结清账单的结算方案</div>
+              <div className="mobile-simple-row-title">{t('ui.ledger_view.settlement_action')}</div>
+              <div className="mobile-simple-row-caption">{t('ui.mobile_ledger_view.settlement_caption')}</div>
             </div>
           </button>
         </div>

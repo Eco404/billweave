@@ -1,6 +1,13 @@
 import dayjs from 'dayjs';
 
-import type { PermissionGroup } from '../api/types';
+import type {
+  AccessRole,
+  ExpensePayerMode,
+  PermissionGroup,
+  SettlementBatchStatus,
+  SettlementMode,
+} from '../api/types';
+import { translate } from '../i18n';
 
 export function normalizeApiDateTime(value: string): string {
   return /(?:Z|[+-]\d{2}:\d{2})$/.test(value) ? value : `${value}Z`;
@@ -29,14 +36,14 @@ export function centsToAmountNumber(value: number): number {
 
 export function formatDateTime(value: string | null | undefined): string {
   if (!value) {
-    return '-';
+    return translate('ui.common.none');
   }
   return dayjs(normalizeApiDateTime(value)).format('YYYY-MM-DD HH:mm');
 }
 
 export function formatDate(value: string | null | undefined): string {
   if (!value) {
-    return '-';
+    return translate('ui.common.none');
   }
   return dayjs(normalizeApiDateTime(value)).format('YYYY-MM-DD');
 }
@@ -46,13 +53,27 @@ export function formatUserLabel(username: string, email: string | null): string 
 }
 
 export function formatPermissionGroup(value: PermissionGroup): string {
-  if (value === 'superadmin') {
-    return 'superadmin';
-  }
-  if (value === 'admin') {
-    return 'admin';
-  }
-  return 'user';
+  return translate(`permission_group.${value}.label`);
+}
+
+export function formatAccessRole(value: AccessRole): string {
+  return translate(`ui.ledgers.access_role.${value}`);
+}
+
+export function formatSettlementMode(value: SettlementMode): string {
+  return translate(`ui.settlement.mode.${value}`);
+}
+
+export function formatSettlementBatchStatus(value: SettlementBatchStatus): string {
+  return translate(`ui.settlement.status.${value}`);
+}
+
+export function formatPayerMode(value: ExpensePayerMode): string {
+  return translate(`ui.expense_detail.payer_mode.${value}`);
+}
+
+export function formatMemberFallback(memberId: number): string {
+  return translate('ui.common.member_fallback', { id: memberId });
 }
 
 export function formatDraftRemainingTime(
@@ -61,25 +82,29 @@ export function formatDraftRemainingTime(
   expiryHours: number,
 ): string {
   if (!enabled) {
-    return '已关闭';
+    return translate('ui.drafts.cleanup_disabled');
   }
   const updated = parseApiDateTime(updatedAt);
   if (!updated) {
-    return '-';
+    return translate('ui.common.none');
   }
   const diffMs = updated.add(expiryHours, 'hour').diff(dayjs());
   if (diffMs <= 0) {
-    return '即将清理';
+    return translate('ui.drafts.cleanup_soon');
   }
   const totalMinutes = Math.ceil(diffMs / 60000);
   const days = Math.floor(totalMinutes / (24 * 60));
   const hours = Math.floor((totalMinutes % (24 * 60)) / 60);
   const minutes = totalMinutes % 60;
   if (days > 0) {
-    return hours > 0 ? `${days}天${hours}小时` : `${days}天`;
+    return hours > 0
+      ? translate('ui.drafts.remaining_days_hours', { days, hours })
+      : translate('ui.drafts.remaining_days', { days });
   }
   if (hours > 0) {
-    return minutes > 0 ? `${hours}小时${minutes}分` : `${hours}小时`;
+    return minutes > 0
+      ? translate('ui.drafts.remaining_hours_minutes', { hours, minutes })
+      : translate('ui.drafts.remaining_hours', { hours });
   }
-  return `${Math.max(minutes, 1)}分`;
+  return translate('ui.drafts.remaining_minutes', { minutes: Math.max(minutes, 1) });
 }
