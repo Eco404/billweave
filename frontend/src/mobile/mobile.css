@@ -2,6 +2,7 @@
   --mobile-bg: #f4f6fb;
   --mobile-surface: #ffffff;
   --mobile-surface-soft: #f8fafc;
+  --mobile-visual-viewport-height: 100dvh;
   --mobile-header-height: 72px;
   --mobile-card-radius: 24px;
   --mobile-line: #e5e7eb;
@@ -42,8 +43,8 @@ body::before {
 
 .mobile-shell {
   position: relative;
-  height: 100dvh;
-  min-height: 100vh;
+  height: var(--mobile-visual-viewport-height);
+  min-height: var(--mobile-visual-viewport-height);
   overflow: hidden;
 }
 

@@ -359,13 +359,26 @@ export function MobileLedgerViewPage() {
 
   useEffect(() => {
     setExpandedMonths((current) => {
+      if (monthGroups.length === 0) {
+        return current;
+      }
+
+      if (Object.keys(current).length === 0) {
+        return monthGroups.reduce<Record<string, boolean>>((next, group, index) => {
+          next[group.key] = index === 0;
+          return next;
+        }, {});
+      }
+
+      let changed = false;
       const next = { ...current };
       monthGroups.forEach((group) => {
         if (!(group.key in next)) {
-          next[group.key] = true;
+          next[group.key] = false;
+          changed = true;
         }
       });
-      return next;
+      return changed ? next : current;
     });
   }, [monthGroups]);
 
