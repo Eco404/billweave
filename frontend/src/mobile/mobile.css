@@ -2,7 +2,6 @@
   --mobile-bg: #f4f6fb;
   --mobile-surface: #ffffff;
   --mobile-surface-soft: #f8fafc;
-  --mobile-visual-viewport-height: 100dvh;
   --mobile-header-height: 72px;
   --mobile-card-radius: 24px;
   --mobile-line: #e5e7eb;
@@ -26,7 +25,8 @@ body {
   overflow: hidden;
 }
 
-#root {
+#root,
+#root > .ant-app {
   height: 100%;
 }
 
@@ -43,8 +43,8 @@ body::before {
 
 .mobile-shell {
   position: relative;
-  height: var(--mobile-visual-viewport-height);
-  min-height: var(--mobile-visual-viewport-height);
+  height: 100%;
+  min-height: 100%;
   overflow: hidden;
 }
 
@@ -647,6 +647,74 @@ body::before {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+}
+.mobile-native-datetime {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  width: 100%;
+  gap: 10px;
+}
+
+.mobile-native-datetime-field {
+  min-width: 0;
+  overflow: hidden;
+  box-sizing: border-box;
+  height: 40px;
+  border: 1px solid #d9d9d9;
+  border-radius: 8px;
+  background: #fff;
+}
+
+.mobile-native-datetime-field:focus-within {
+  border-color: #4096ff;
+  box-shadow: 0 0 0 2px rgba(5, 145, 255, 0.1);
+}
+
+.mobile-native-datetime input {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  height: 100%;
+  box-sizing: border-box;
+  padding: 0 11px;
+  line-height: normal;
+  border: 0;
+  background: transparent;
+  color: rgba(0, 0, 0, 0.88);
+  font-family: inherit;
+  font-size: 16px;
+  font-weight: 400;
+  outline: none;
+}
+
+@supports (-webkit-touch-callout: none) {
+  .mobile-native-datetime input {
+    display: flex;
+    -webkit-appearance: none;
+    appearance: none;
+    min-inline-size: 0;
+    align-items: center;
+    padding-block: 0;
+  }
+
+  .mobile-native-datetime input::-webkit-date-and-time-value {
+    display: flex;
+    align-items: center;
+    width: 100%;
+    height: 100%;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    font: inherit;
+    line-height: normal;
+    text-align: left;
+  }
+
+  .mobile-native-datetime input::-webkit-datetime-edit {
+    padding: 0;
+    line-height: normal;
+  }
 }
 
 .mobile-inline-label {

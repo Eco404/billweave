@@ -7,6 +7,7 @@ from backend.app.core.messages import build_message
 from backend.app.schemas.auth import CurrentUserResponse, CurrentUserUpdateRequest, LoginRequest
 from backend.app.schemas.common import MessageResponse
 from backend.app.services.auth_service import (
+    REMEMBER_ME_SESSION_TTL_HOURS,
     authenticate_user,
     create_session,
     revoke_other_sessions,
@@ -20,7 +21,7 @@ router = APIRouter()
 @router.post("/login", response_model=CurrentUserResponse)
 def login(payload: LoginRequest, response: Response, db: DBSession) -> CurrentUserResponse:
     user = authenticate_user(db, payload.username, payload.password)
-    token, session = create_session(db, user)
+    token, session = create_session(db, user, REMEMBER_ME_SESSION_TTL_HOURS if payload.remember_me else None)
     settings = get_settings()
     cookie_kwargs = {
         "key": settings.session_cookie_name,

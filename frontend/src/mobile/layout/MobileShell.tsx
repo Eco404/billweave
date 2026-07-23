@@ -23,7 +23,6 @@ interface MobileShellContextValue {
 
 const MobileShellContext = createContext<MobileShellContextValue | null>(null);
 const MAX_STACK_PAGES = 24;
-const MOBILE_VIEWPORT_HEIGHT_VAR = '--mobile-visual-viewport-height';
 
 function useCurrentLedgerId(pathname: string) {
   const match = pathname.match(/^\/mobile\/ledgers\/(\d+)/);
@@ -101,44 +100,6 @@ export function MobileShell({ user, onLogout }: MobileShellProps) {
   const currentLedgerId = useCurrentLedgerId(location.pathname);
   const hasSeenFirstLocationRef = useRef(false);
 
-  useEffect(() => {
-    if (typeof window === 'undefined') {
-      return;
-    }
-
-    let animationFrameId = 0;
-
-    const applyViewportHeight = () => {
-      animationFrameId = 0;
-      const nextHeight = Math.max(window.visualViewport?.height ?? window.innerHeight, 0);
-      document.documentElement.style.setProperty(MOBILE_VIEWPORT_HEIGHT_VAR, `${nextHeight}px`);
-    };
-
-    const scheduleViewportHeightUpdate = () => {
-      if (animationFrameId) {
-        window.cancelAnimationFrame(animationFrameId);
-      }
-      animationFrameId = window.requestAnimationFrame(applyViewportHeight);
-    };
-
-    scheduleViewportHeightUpdate();
-
-    window.addEventListener('resize', scheduleViewportHeightUpdate);
-    window.addEventListener('orientationchange', scheduleViewportHeightUpdate);
-    window.visualViewport?.addEventListener('resize', scheduleViewportHeightUpdate);
-    window.visualViewport?.addEventListener('scroll', scheduleViewportHeightUpdate);
-
-    return () => {
-      if (animationFrameId) {
-        window.cancelAnimationFrame(animationFrameId);
-      }
-      window.removeEventListener('resize', scheduleViewportHeightUpdate);
-      window.removeEventListener('orientationchange', scheduleViewportHeightUpdate);
-      window.visualViewport?.removeEventListener('resize', scheduleViewportHeightUpdate);
-      window.visualViewport?.removeEventListener('scroll', scheduleViewportHeightUpdate);
-      document.documentElement.style.removeProperty(MOBILE_VIEWPORT_HEIGHT_VAR);
-    };
-  }, []);
 
   useEffect(() => {
     setPageStack((currentStack) => syncStack(currentStack, location, navigationType));

@@ -41,6 +41,7 @@ interface DraftCardItem {
   title: string;
   statusText: string;
   timestamp: string;
+  sortTimestamp: string;
   remainingText: string;
   deleteMode: 'draft' | 'attachment';
 }
@@ -280,7 +281,8 @@ export function MobileLedgerViewPage() {
         receiptJobId: draft.receipt_parse_job_id,
         title,
         statusText,
-        timestamp: draft.updated_at,
+        timestamp: draft.payload_json?.expense_date ?? draft.created_at,
+        sortTimestamp: draft.updated_at,
         remainingText: formatDraftRemainingTime(
           draft.updated_at,
           ledger?.draft_auto_cleanup_enabled ?? true,
@@ -311,6 +313,7 @@ export function MobileLedgerViewPage() {
           title: attachment.file_name,
           statusText,
           timestamp: attachment.created_at,
+          sortTimestamp: attachment.created_at,
           remainingText: formatDraftRemainingTime(
             attachment.created_at,
             ledger?.draft_auto_cleanup_enabled ?? true,
@@ -320,7 +323,7 @@ export function MobileLedgerViewPage() {
         };
       });
 
-    return [...persistedDrafts, ...attachmentOnlyDrafts].sort((left, right) => right.timestamp.localeCompare(left.timestamp));
+    return [...persistedDrafts, ...attachmentOnlyDrafts].sort((left, right) => right.sortTimestamp.localeCompare(left.sortTimestamp));
   }, [
     attachmentLatestJobMap,
     attachmentsQuery.data,

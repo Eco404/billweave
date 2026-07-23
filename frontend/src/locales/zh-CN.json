@@ -105,7 +105,11 @@
       "password_update_failed": "更新密码失败",
       "sessions": "设备会话",
       "logout_other_sessions": "退出其他设备",
-      "logout_other_sessions_failed": "退出其他设备失败"
+      "logout_other_sessions_failed": "退出其他设备失败",
+      "static_resources": "静态资源",
+      "refresh_static_resources": "刷新静态资源",
+      "refresh_static_resources_description": "清除已缓存的前端文件并重新加载最新版本，不会退出登录。",
+      "refresh_static_resources_failed": "刷新静态资源失败"
     },
     "groups": {
       "title": "权限组",
@@ -326,7 +330,7 @@
       "quick_notes": "快捷备注",
       "member_placeholder": "选择成员",
       "amount_placeholder": "金额",
-      "add_direct_share": "添加分摊",
+      "add_direct_share": "新建分摊",
       "common_total": "公摊总额",
       "participants": "参与成员",
       "participants_placeholder": "选择参与成员",

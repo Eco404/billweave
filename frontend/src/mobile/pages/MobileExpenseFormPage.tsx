@@ -3,7 +3,6 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Alert,
   Button,
-  DatePicker,
   Form,
   Input,
   InputNumber,
@@ -65,6 +64,43 @@ interface ExpenseEditorFormValues {
   receipt_parse_job_id?: number;
   direct_shares: DraftDirectShare[];
   common_shares: DraftCommonShare[];
+}
+
+interface MobileDateTimePickerProps {
+  value?: Dayjs;
+  onChange?: (value: Dayjs) => void;
+}
+
+function MobileDateTimePicker({ value, onChange }: MobileDateTimePickerProps) {
+  const current = value?.isValid() ? value : dayjs();
+  const updateValue = (datePart: string, timePart: string) => {
+    const nextValue = dayjs(`${datePart}T${timePart}`);
+    if (nextValue.isValid()) {
+      onChange?.(nextValue);
+    }
+  };
+
+  return (
+    <div className="mobile-native-datetime">
+      <div className="mobile-native-datetime-field">
+        <input
+          type="date"
+          value={current.format('YYYY-MM-DD')}
+          inputMode="none"
+          onChange={(event) => updateValue(event.target.value, current.format('HH:mm'))}
+        />
+      </div>
+      <div className="mobile-native-datetime-field">
+        <input
+          type="time"
+          value={current.format('HH:mm')}
+          inputMode="none"
+          step={60}
+          onChange={(event) => updateValue(current.format('YYYY-MM-DD'), event.target.value)}
+        />
+      </div>
+    </div>
+  );
 }
 
 function createEmptyValues(): ExpenseEditorFormValues {
@@ -677,7 +713,7 @@ export function MobileExpenseFormPage() {
               rules={[{ required: true, message: t('ui.expense_editor.select_date_time') }]}
               style={{ marginBottom: 0 }}
             >
-              <DatePicker showTime={{ format: 'HH:mm' }} format="YYYY-MM-DD HH:mm" style={{ width: '100%' }} />
+              <MobileDateTimePicker />
             </Form.Item>
             <div className="mobile-inline-meta">
               <span className="mobile-inline-label">{t('ui.common.currency')}</span>
@@ -857,6 +893,7 @@ export function MobileExpenseFormPage() {
                           style={{ marginBottom: 0 }}
                         >
                           <Select
+                            showSearch={false}
                             mode="multiple"
                             placeholder={t('ui.expense_editor.participants_placeholder')}
                             options={memberOptions}

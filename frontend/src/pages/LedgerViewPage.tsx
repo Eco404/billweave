@@ -4,6 +4,7 @@ import {
   Button,
   Card,
   DatePicker,
+  Collapse,
   Input,
   Popconfirm,
   Result,
@@ -49,6 +50,7 @@ interface DraftCardItem {
   title: string;
   statusText: string;
   timestamp: string;
+  sortTimestamp: string;
   remainingText: string;
   deleteMode: 'draft' | 'attachment';
 }
@@ -74,7 +76,7 @@ function payerText(expense: Expense, memberNameMap: Map<number, string>) {
 }
 
 export function LedgerViewPage({ mode, currentUserId }: LedgerViewPageProps) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const { ledgerId } = useParams();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -223,7 +225,8 @@ export function LedgerViewPage({ mode, currentUserId }: LedgerViewPageProps) {
         receiptJobId: draft.receipt_parse_job_id,
         title,
         statusText,
-        timestamp: draft.updated_at,
+        timestamp: draft.payload_json?.expense_date ?? draft.created_at,
+        sortTimestamp: draft.updated_at,
         remainingText: formatDraftRemainingTime(
           draft.updated_at,
           ledger?.draft_auto_cleanup_enabled ?? true,
@@ -254,6 +257,7 @@ export function LedgerViewPage({ mode, currentUserId }: LedgerViewPageProps) {
           title: attachment.file_name,
           statusText,
           timestamp: attachment.created_at,
+          sortTimestamp: attachment.created_at,
           remainingText: formatDraftRemainingTime(
             attachment.created_at,
             ledger?.draft_auto_cleanup_enabled ?? true,
@@ -263,7 +267,7 @@ export function LedgerViewPage({ mode, currentUserId }: LedgerViewPageProps) {
         };
       });
 
-    return [...persistedDrafts, ...attachmentOnlyDrafts].sort((left, right) => right.timestamp.localeCompare(left.timestamp));
+    return [...persistedDrafts, ...attachmentOnlyDrafts].sort((left, right) => right.sortTimestamp.localeCompare(left.sortTimestamp));
   }, [
     attachmentsQuery.data,
     expenseDraftsQuery.data,
@@ -326,6 +330,29 @@ export function LedgerViewPage({ mode, currentUserId }: LedgerViewPageProps) {
         return right.id - left.id;
       });
   }, [consumerMemberId, dateRange, expensesQuery.data, keyword, lockedFilter, memberNameMap, payerMemberId]);
+
+  const expenseMonthGroups = useMemo(() => {
+    const groups = new Map<string, { key: string; label: string; expenses: Expense[] }>();
+
+    for (const expense of filteredExpenses) {
+      const expenseDate = parseApiDateTime(expense.expense_date);
+      const key = expenseDate?.format('YYYY-MM') ?? 'unknown';
+      const current =
+        groups.get(key) ??
+        ({
+          key,
+          label: expenseDate
+            ? new Intl.DateTimeFormat(locale, { year: 'numeric', month: 'long' }).format(expenseDate.toDate())
+            : '-',
+          expenses: [],
+        } satisfies { key: string; label: string; expenses: Expense[] });
+
+      current.expenses.push(expense);
+      groups.set(key, current);
+    }
+
+    return Array.from(groups.values());
+  }, [filteredExpenses, locale]);
 
   useEffect(() => {
     if (!ledgerId || mode !== 'entry' || !ledger) {
@@ -504,7 +531,7 @@ export function LedgerViewPage({ mode, currentUserId }: LedgerViewPageProps) {
                   dataIndex: 'statusText',
                 },
                 {
-                  title: t('ui.ledger_view.updated_at'),
+                  title: t('ui.common.datetime'),
                   dataIndex: 'timestamp',
                   render: (value: string) => formatDateTime(value),
                 },
@@ -557,11 +584,25 @@ export function LedgerViewPage({ mode, currentUserId }: LedgerViewPageProps) {
         </Card>
       ) : null}
 
-      <Card className="page-card" title={t('ui.ledger_view.expense_list_title')}>
+      <Card
+        className="page-card"
+        title={t('ui.ledger_view.expense_list_title')}
+        loading={expensesQuery.isLoading || ledgerQuery.isLoading || membersQuery.isLoading}
+      >
+        {expenseMonthGroups.length === 0 ? (
+          <Typography.Text type="secondary">{t('ui.mobile_ledger_view.empty')}</Typography.Text>
+        ) : (
+        <Collapse
+          key={expenseMonthGroups.map((group) => group.key).join(',')}
+          defaultActiveKey={expenseMonthGroups.map((group) => group.key)}
+          items={expenseMonthGroups.map((group) => ({
+            key: group.key,
+            label: `${group.label} (${group.expenses.length})`,
+            children: (
         <Table<Expense>
           rowKey="id"
           loading={expensesQuery.isLoading || ledgerQuery.isLoading || membersQuery.isLoading}
-          dataSource={filteredExpenses}
+          dataSource={group.expenses}
           pagination={false}
           columns={[
             {
@@ -632,6 +673,11 @@ export function LedgerViewPage({ mode, currentUserId }: LedgerViewPageProps) {
             },
           ]}
         />
+            ),
+          }))}
+          bordered={false}
+        />
+        )}
       </Card>
 
       <ExpenseEditorModal

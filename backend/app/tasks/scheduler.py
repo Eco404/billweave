@@ -2,6 +2,7 @@ from apscheduler.schedulers.background import BackgroundScheduler
 
 from backend.app.core.config import get_settings
 from backend.app.core.database import SessionLocal
+from backend.app.services.auth_service import cleanup_expired_sessions
 from backend.app.services.expense_draft_service import cleanup_expired_expense_drafts
 from backend.app.services.receipt_service import cleanup_unbound_attachments, process_queued_jobs
 from backend.app.services.settlement_service import generate_due_draft_batches
@@ -21,6 +22,11 @@ def run_settlement_poll() -> None:
         generate_due_draft_batches(db)
 
 
+def run_session_cleanup_poll() -> None:
+    with SessionLocal() as db:
+        cleanup_expired_sessions(db)
+
+
 def start_scheduler() -> None:
     global _scheduler
     if _scheduler is not None:
@@ -31,6 +37,13 @@ def start_scheduler() -> None:
     scheduler = BackgroundScheduler(timezone="UTC")
     scheduler.add_job(run_receipt_job_poll, "interval", seconds=settings.receipt_poll_seconds, id="receipt-poll", replace_existing=True)
     scheduler.add_job(run_settlement_poll, "interval", seconds=settings.settlement_poll_seconds, id="settlement-poll", replace_existing=True)
+    scheduler.add_job(
+        run_session_cleanup_poll,
+        "interval",
+        seconds=settings.session_cleanup_poll_seconds,
+        id="session-cleanup-poll",
+        replace_existing=True,
+    )
     scheduler.start()
     _scheduler = scheduler
 

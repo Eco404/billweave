@@ -18,6 +18,8 @@ from backend.app.models.user import User, UserSession
 from backend.app.schemas.auth import CurrentUserUpdateRequest
 from backend.app.schemas.setup import SetupInitializeRequest
 
+REMEMBER_ME_SESSION_TTL_HOURS = 24 * 30
+
 
 def _as_utc(dt: datetime) -> datetime:
     return dt if dt.tzinfo is not None else dt.replace(tzinfo=UTC)
@@ -64,13 +66,13 @@ def authenticate_user(db: Session, username: str, password: str) -> User:
     return user
 
 
-def create_session(db: Session, user: User) -> tuple[str, UserSession]:
+def create_session(db: Session, user: User, ttl_hours: int | None = None) -> tuple[str, UserSession]:
     token = generate_session_token()
     now = utcnow()
     session = UserSession(
         user_id=user.id,
         session_token_hash=hash_session_token(token),
-        expires_at=build_session_expiry(),
+        expires_at=build_session_expiry(ttl_hours),
         created_at=now,
         last_seen_at=now,
     )
@@ -78,6 +80,12 @@ def create_session(db: Session, user: User) -> tuple[str, UserSession]:
     db.commit()
     db.refresh(session)
     return token, session
+
+
+def cleanup_expired_sessions(db: Session) -> int:
+    result = db.execute(delete(UserSession).where(UserSession.expires_at <= utcnow()))
+    db.commit()
+    return int(result.rowcount or 0)
 
 
 def revoke_other_sessions(db: Session, user_id: int, current_token: str | None) -> int:

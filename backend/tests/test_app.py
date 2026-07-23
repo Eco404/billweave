@@ -5,10 +5,15 @@ from pathlib import Path
 import re
 
 from backend.app.services.parse_service import parse_receipt_file
+from backend.app.services.auth_service import (
+    REMEMBER_ME_SESSION_TTL_HOURS,
+    cleanup_expired_sessions,
+)
 from backend.app.services.expense_draft_service import cleanup_expired_expense_drafts
 from backend.app.services.settlement_service import generate_due_draft_batches
 from backend.app.models.expense_draft import ExpenseDraft
 from backend.app.models.ledger import Ledger
+from backend.app.models.user import UserSession
 
 
 def initialize_superadmin(client):
@@ -218,6 +223,67 @@ def test_superadmin_can_edit_other_users(client):
 def test_auth_is_required_for_ledgers(client):
     response = client.get("/api/ledgers")
     assert response.status_code == 401
+
+
+def test_remembered_login_cookie_and_session_last_30_days(client, db_session):
+    initialize_superadmin(client)
+    client.post("/api/auth/logout")
+
+    response = client.post(
+        "/api/auth/login",
+        json={"username": "admin", "password": "password123", "remember_me": True},
+    )
+
+    assert response.status_code == 200, response.text
+    set_cookie = response.headers["set-cookie"].lower()
+    assert f"max-age={REMEMBER_ME_SESSION_TTL_HOURS * 3600}" in set_cookie
+
+    session = db_session.query(UserSession).order_by(UserSession.id.desc()).first()
+    assert session is not None
+    expires_at = session.expires_at if session.expires_at.tzinfo else session.expires_at.replace(tzinfo=timezone.utc)
+    remaining = expires_at - datetime.now(timezone.utc)
+    assert timedelta(days=29, hours=23) <= remaining <= timedelta(days=30, minutes=1)
+
+
+def test_non_remembered_login_keeps_session_cookie(client):
+    initialize_superadmin(client)
+    client.post("/api/auth/logout")
+
+    response = client.post(
+        "/api/auth/login",
+        json={"username": "admin", "password": "password123", "remember_me": False},
+    )
+
+    assert response.status_code == 200, response.text
+    set_cookie = response.headers["set-cookie"].lower()
+    assert "max-age=" not in set_cookie
+
+
+def test_expired_session_cleanup_removes_only_expired_sessions(client, db_session):
+    user = initialize_superadmin(client)
+    now = datetime.now(timezone.utc)
+    expired_session = UserSession(
+        user_id=user["id"],
+        session_token_hash="expired-token-hash",
+        expires_at=now - timedelta(minutes=1),
+        created_at=now - timedelta(days=2),
+        last_seen_at=now - timedelta(days=2),
+    )
+    active_session = UserSession(
+        user_id=user["id"],
+        session_token_hash="active-token-hash",
+        expires_at=now + timedelta(minutes=1),
+        created_at=now,
+        last_seen_at=now,
+    )
+    db_session.add_all([expired_session, active_session])
+    db_session.commit()
+
+    removed_count = cleanup_expired_sessions(db_session)
+
+    assert removed_count == 1
+    assert db_session.get(UserSession, expired_session.id) is None
+    assert db_session.get(UserSession, active_session.id) is not None
 
 
 def test_expense_validation_and_balances(client):

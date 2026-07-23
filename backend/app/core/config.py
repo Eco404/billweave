@@ -14,6 +14,7 @@ class Settings(BaseSettings):
     storage_dir: str = Field(default="./storage", alias="BILLWEAVE_STORAGE_DIR")
     session_cookie_name: str = Field(default="billweave_session", alias="BILLWEAVE_SESSION_COOKIE_NAME")
     session_ttl_hours: int = Field(default=168, alias="BILLWEAVE_SESSION_TTL_HOURS")
+    session_cleanup_poll_seconds: int = Field(default=3600, alias="BILLWEAVE_SESSION_CLEANUP_POLL_SECONDS")
     cors_origins: str = Field(default="http://localhost:5173,http://localhost:8000", alias="BILLWEAVE_CORS_ORIGINS")
     scheduler_enabled: bool = Field(default=True, alias="BILLWEAVE_SCHEDULER_ENABLED")
     receipt_poll_seconds: int = Field(default=60, alias="BILLWEAVE_RECEIPT_POLL_SECONDS")

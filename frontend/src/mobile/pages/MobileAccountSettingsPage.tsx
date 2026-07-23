@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Button, Form, Input, Select, Tag, Typography, message } from 'antd';
 
@@ -26,6 +26,7 @@ export function MobileAccountSettingsPage({ user }: MobileAccountSettingsPagePro
   const [profileForm] = Form.useForm<AccountSettingsValues>();
   const [passwordForm] = Form.useForm<AccountSettingsValues>();
   const { t } = useI18n();
+  const [refreshingStaticResources, setRefreshingStaticResources] = useState(false);
 
   const localeOptions = useMemo(
     () =>
@@ -82,6 +83,35 @@ export function MobileAccountSettingsPage({ user }: MobileAccountSettingsPagePro
       message.error(error instanceof Error ? error.message : t('ui.settings.logout_other_sessions_failed'));
     },
   });
+
+  const refreshStaticResources = async () => {
+    setRefreshingStaticResources(true);
+
+    try {
+      if ('serviceWorker' in navigator) {
+        const registration = await navigator.serviceWorker.getRegistration();
+        await registration?.update();
+      }
+
+      if ('caches' in window) {
+        const cacheNames = await window.caches.keys();
+        await Promise.all(
+          cacheNames
+            .filter((cacheName) => cacheName.startsWith('billweave-pwa-'))
+            .map((cacheName) => window.caches.delete(cacheName)),
+        );
+      }
+
+      const refreshUrl = new URL(window.location.href);
+      refreshUrl.searchParams.set('_bw_refresh', String(Date.now()));
+      window.location.replace(refreshUrl.toString());
+    } catch (error) {
+      setRefreshingStaticResources(false);
+      message.error(
+        error instanceof Error ? error.message : t('ui.settings.refresh_static_resources_failed'),
+      );
+    }
+  };
 
   return (
     <MobilePage title={t('ui.settings.title')} leftMode="back" backFallback="/mobile/ledgers">
@@ -194,6 +224,20 @@ export function MobileAccountSettingsPage({ user }: MobileAccountSettingsPagePro
           <div className="mobile-card-title">{t('ui.settings.sessions')}</div>
           <Button block loading={logoutOtherSessionsMutation.isPending} onClick={() => logoutOtherSessionsMutation.mutate()}>
             {t('ui.settings.logout_other_sessions')}
+          </Button>
+        </section>
+
+        <section className="mobile-surface-card mobile-panel mobile-stack compact">
+          <div className="mobile-card-title">{t('ui.settings.static_resources')}</div>
+          <Typography.Text type="secondary">
+            {t('ui.settings.refresh_static_resources_description')}
+          </Typography.Text>
+          <Button
+            block
+            loading={refreshingStaticResources}
+            onClick={() => void refreshStaticResources()}
+          >
+            {t('ui.settings.refresh_static_resources')}
           </Button>
         </section>
       </div>

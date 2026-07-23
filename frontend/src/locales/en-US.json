@@ -105,7 +105,11 @@
       "password_update_failed": "Failed to update password",
       "sessions": "Device sessions",
       "logout_other_sessions": "Log out other devices",
-      "logout_other_sessions_failed": "Failed to log out other devices"
+      "logout_other_sessions_failed": "Failed to log out other devices",
+      "static_resources": "Static resources",
+      "refresh_static_resources": "Refresh static resources",
+      "refresh_static_resources_description": "Clear cached frontend files and reload the latest version without signing out.",
+      "refresh_static_resources_failed": "Failed to refresh static resources"
     },
     "groups": {
       "title": "Permission groups",
@@ -326,7 +330,7 @@
       "quick_notes": "Quick notes",
       "member_placeholder": "Select a member",
       "amount_placeholder": "Amount",
-      "add_direct_share": "Add direct share",
+      "add_direct_share": "New direct share",
       "common_total": "Common-share total",
       "participants": "Participants",
       "participants_placeholder": "Select participants",
