@@ -1,4 +1,4 @@
-import { LogoutOutlined, SettingOutlined, TeamOutlined, UserOutlined, WalletOutlined } from '@ant-design/icons';
+import { ControlOutlined, LogoutOutlined, SettingOutlined, TeamOutlined, UserOutlined, WalletOutlined } from '@ant-design/icons';
 import { Button, Layout, Menu, Typography } from 'antd';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 
@@ -26,6 +26,9 @@ export function AppShell({ user, onLogout }: AppShellProps) {
     ...(canManageUsers ? [{ key: '/users', icon: <UserOutlined />, label: <Link to="/users">{t('ui.shell.users')}</Link> }] : []),
     ...(canManagePermissionGroups
       ? [{ key: '/groups', icon: <TeamOutlined />, label: <Link to="/groups">{t('ui.shell.groups')}</Link> }]
+      : []),
+    ...(canManagePermissionGroups
+      ? [{ key: '/system', icon: <ControlOutlined />, label: <Link to="/system">{t('ui.shell.system')}</Link> }]
       : []),
   ];
 

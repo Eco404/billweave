@@ -17,6 +17,9 @@ os.environ["APP_ENV"] = "test"
 os.environ["BILLWEAVE_SECRET_KEY"] = "test-secret"
 os.environ["BILLWEAVE_DATABASE_URL"] = f"sqlite:///{(TEST_ROOT / 'test.db').as_posix()}"
 os.environ["BILLWEAVE_STORAGE_DIR"] = (TEST_ROOT / "storage").as_posix()
+os.environ["BILLWEAVE_PLUGINS_DIR"] = (TEST_ROOT / "plugins").as_posix()
+os.environ["BILLWEAVE_PLUGIN_DATA_DIR"] = (TEST_ROOT / "plugin_data").as_posix()
+os.environ["BILLWEAVE_PLUGIN_CONFIG_DIR"] = (TEST_ROOT / "config").as_posix()
 os.environ["BILLWEAVE_SCHEDULER_ENABLED"] = "false"
 os.environ["BILLWEAVE_CORS_ORIGINS"] = "http://testserver"
 
@@ -41,6 +44,15 @@ def reset_database() -> None:
     if storage_root.exists():
         shutil.rmtree(storage_root)
     storage_root.mkdir(parents=True, exist_ok=True)
+    for environment_name in (
+        "BILLWEAVE_PLUGINS_DIR",
+        "BILLWEAVE_PLUGIN_DATA_DIR",
+        "BILLWEAVE_PLUGIN_CONFIG_DIR",
+    ):
+        runtime_root = Path(os.environ[environment_name])
+        if runtime_root.exists():
+            shutil.rmtree(runtime_root)
+        runtime_root.mkdir(parents=True, exist_ok=True)
 
 
 @pytest.fixture

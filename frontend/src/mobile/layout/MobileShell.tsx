@@ -1,4 +1,4 @@
-import { LogoutOutlined, SettingOutlined, TeamOutlined, UserOutlined, WalletOutlined } from '@ant-design/icons';
+import { ControlOutlined, LogoutOutlined, SettingOutlined, TeamOutlined, UserOutlined, WalletOutlined } from '@ant-design/icons';
 import { Button, Drawer, Typography } from 'antd';
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { Location } from 'react-router-dom';
@@ -151,6 +151,9 @@ export function MobileShell({ user, onLogout }: MobileShellProps) {
         : []),
       ...(canManagePermissionGroups
         ? [{ key: '/mobile/groups', icon: <TeamOutlined />, label: t('ui.shell.groups'), to: '/mobile/groups' }]
+        : []),
+      ...(canManagePermissionGroups
+        ? [{ key: '/mobile/system', icon: <ControlOutlined />, label: t('ui.shell.system'), to: '/mobile/system' }]
         : []),
     ],
     [canManagePermissionGroups, canManageUsers, currentLedgerId, t],

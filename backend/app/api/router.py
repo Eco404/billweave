@@ -10,6 +10,7 @@ from backend.app.api.routes import (
     receipt_jobs,
     settlements,
     setup,
+    system_plugins,
     user_groups,
     users,
 )
@@ -19,6 +20,7 @@ api_router.include_router(setup.router, prefix="/setup", tags=["setup"])
 api_router.include_router(auth.router, prefix="/auth", tags=["auth"])
 api_router.include_router(users.router, prefix="/users", tags=["users"])
 api_router.include_router(user_groups.router, prefix="/user-groups", tags=["user-groups"])
+api_router.include_router(system_plugins.router, prefix="/system/plugins", tags=["system-plugins"])
 api_router.include_router(ledgers.router, prefix="/ledgers", tags=["ledgers"])
 api_router.include_router(ledger_members.router, prefix="/ledgers/{ledger_id}/members", tags=["ledger-members"])
 api_router.include_router(expenses.router, prefix="/ledgers/{ledger_id}/expenses", tags=["expenses"])

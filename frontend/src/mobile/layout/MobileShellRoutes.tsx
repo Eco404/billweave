@@ -19,6 +19,7 @@ import { MobileRelatedExpensesPage } from '../pages/MobileRelatedExpensesPage';
 import { MobileReceiptParsePage } from '../pages/MobileReceiptParsePage';
 import { MobileSettlementBatchDetailPage } from '../pages/MobileSettlementBatchDetailPage';
 import { MobileSettlementPreviewPage } from '../pages/MobileSettlementPreviewPage';
+import { MobileSystemSettingsPage } from '../pages/MobileSystemSettingsPage';
 import { MobileUserFormPage } from '../pages/MobileUserFormPage';
 import { MobileUsersPage } from '../pages/MobileUsersPage';
 
@@ -56,6 +57,7 @@ export function MobileShellRoutes({ location, user }: MobileShellRoutesProps) {
       <Route path="users/new" element={<MobileUserFormPage user={user} />} />
       <Route path="users/:userId/edit" element={<MobileUserFormPage user={user} />} />
       <Route path="groups" element={<MobileGroupsPage user={user} />} />
+      <Route path="system" element={<MobileSystemSettingsPage user={user} />} />
       <Route path="*" element={<Result status="404" title={t('ui.app.not_found')} />} />
     </Routes>
   );

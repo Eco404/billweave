@@ -10,6 +10,11 @@ services:
       BILLWEAVE_SECRET_KEY: ${BILLWEAVE_SECRET_KEY:-change-me}
       BILLWEAVE_DATABASE_URL: ${BILLWEAVE_DATABASE_URL:-sqlite:///./data/billweave.db}
       BILLWEAVE_STORAGE_DIR: ${BILLWEAVE_STORAGE_DIR:-./storage}
+      BILLWEAVE_PLUGINS_DIR: ${BILLWEAVE_PLUGINS_DIR:-./plugins}
+      BILLWEAVE_PLUGIN_DATA_DIR: ${BILLWEAVE_PLUGIN_DATA_DIR:-./plugin_data}
+      BILLWEAVE_PLUGIN_CONFIG_DIR: ${BILLWEAVE_PLUGIN_CONFIG_DIR:-./config}
+      BILLWEAVE_PLUGIN_MAX_ARCHIVE_MB: ${BILLWEAVE_PLUGIN_MAX_ARCHIVE_MB:-25}
+      BILLWEAVE_PLUGIN_MAX_UNPACKED_MB: ${BILLWEAVE_PLUGIN_MAX_UNPACKED_MB:-100}
       BILLWEAVE_CORS_ORIGINS: ${BILLWEAVE_CORS_ORIGINS:-http://localhost:8000}
       BILLWEAVE_SCHEDULER_ENABLED: ${BILLWEAVE_SCHEDULER_ENABLED:-true}
       BILLWEAVE_SESSION_COOKIE_NAME: ${BILLWEAVE_SESSION_COOKIE_NAME:-billweave_session}
@@ -19,4 +24,6 @@ services:
     volumes:
       - ./data:/app/data
       - ./storage:/app/storage
-
+      - ./plugins:/app/plugins
+      - ./plugin_data:/app/plugin_data
+      - ./config:/app/config

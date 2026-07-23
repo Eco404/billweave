@@ -20,6 +20,9 @@ backend/.venv
 .env
 data
 storage
+/plugins
+/plugin_data
+/config
 bon
 billweave.tar
 .test-runtime

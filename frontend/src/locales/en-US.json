@@ -59,6 +59,7 @@
       "ledger_settings": "Ledger settings",
       "users": "Users",
       "groups": "Permission groups",
+      "system": "System settings",
       "logout": "Log out"
     },
     "auth": {
@@ -122,6 +123,43 @@
       "actions": "Actions",
       "edit_user": "Edit user",
       "no_members": "No members yet"
+    },
+    "system": {
+      "title": "System settings",
+      "plugins": "Plugin management",
+      "plugin": "Plugin",
+      "install": "Install plugin",
+      "install_hint": "Plugins run as trusted server code. Only install ZIP packages from sources you trust; newly installed plugins remain disabled until enabled manually.",
+      "trusted_warning": "Plugins can access the BillWeave process and its data",
+      "forbidden": "Only superadmins can access system settings",
+      "loading": "Loading plugins...",
+      "empty": "No plugins installed",
+      "version": "Version",
+      "author": "Author: {author}",
+      "capabilities": "Capabilities",
+      "enable": "Enable",
+      "retry_enable": "Retry enable",
+      "disable": "Disable",
+      "uninstall": "Uninstall",
+      "uninstall_title": "Uninstall plugin",
+      "uninstall_confirm": "Uninstall “{name}”?",
+      "purge_data": "Also delete plugin data and configuration",
+      "purge_data_hint": "Plugin data in plugin_data and config is preserved by default for later reinstallation.",
+      "view_error": "View error",
+      "load_error": "Plugin failed to load",
+      "install_success": "Plugin installed and left disabled",
+      "install_failed": "Failed to install plugin",
+      "enable_success": "Plugin enabled",
+      "enable_failed": "Failed to enable plugin",
+      "disable_success": "Plugin disabled",
+      "disable_failed": "Failed to disable plugin",
+      "uninstall_success": "Plugin uninstalled",
+      "uninstall_failed": "Failed to uninstall plugin",
+      "status": {
+        "disabled": "Disabled",
+        "enabled": "Running",
+        "error": "Error"
+      }
     },
     "receipt": {
       "manage_title": "Receipt management",
@@ -595,6 +633,9 @@
     },
     "user": {
       "removed_from_ledger": "User ledger access removed"
+    },
+    "plugin": {
+      "uninstalled": "Plugin uninstalled"
     }
   },
   "warning": {
@@ -712,6 +753,15 @@
       "cannot_disable_self": "You cannot disable your own account",
       "ledger_owner_cannot_be_removed": "The ledger owner cannot be removed from their own ledger",
       "ledger_access_not_found": "This user has no access entry for that ledger"
+    },
+    "plugin": {
+      "zip_required": "Select a ZIP plugin package",
+      "archive_too_large": "The plugin archive exceeds the size limit",
+      "invalid_archive": "Invalid plugin archive: {reason}",
+      "invalid_manifest": "Invalid plugin.json: {reason}",
+      "already_installed": "Plugin {plugin_id} is already installed",
+      "not_found": "Plugin {plugin_id} was not found",
+      "enable_failed": "Plugin failed to enable: {reason}"
     }
   }
 }

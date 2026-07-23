@@ -11,17 +11,21 @@ from backend.app.api.router import api_router
 from backend.app.core.config import get_settings
 from backend.app.core.migrations import upgrade_database
 from backend.app.core.messages import build_message_dict
+from backend.app.plugins.manager import initialize_plugins, shutdown_plugins
 from backend.app.tasks.scheduler import start_scheduler, stop_scheduler
+from backend.app.version import APP_VERSION
 
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     upgrade_database()
+    initialize_plugins()
     start_scheduler()
     try:
         yield
     finally:
         stop_scheduler()
+        shutdown_plugins()
 
 
 def create_app() -> FastAPI:
@@ -35,7 +39,7 @@ def create_app() -> FastAPI:
             return FileResponse(file_path)
         return HTMLResponse("<h1>BillWeave backend is running.</h1><p>Frontend build not found.</p>")
 
-    app = FastAPI(title="BillWeave", version="0.1.0", lifespan=lifespan)
+    app = FastAPI(title="BillWeave", version=APP_VERSION, lifespan=lifespan)
 
     def default_http_error_code(status_code: int) -> str:
         if status_code == 401:

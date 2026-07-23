@@ -7,6 +7,7 @@ export type ReceiptJobStatus = 'queued' | 'processing' | 'done' | 'failed';
 export type SettlementBatchStatus = 'draft' | 'confirmed' | 'cancelled';
 export type ExpenseSourceType = 'manual' | 'receipt_assisted';
 export type ExpensePayerMode = 'single' | 'multi';
+export type PluginRuntimeState = 'disabled' | 'enabled' | 'error';
 
 export interface SetupStatus {
   initialized: boolean;
@@ -29,6 +30,24 @@ export interface CurrentUser {
   permission_group: PermissionGroup;
   locale: LocaleCode;
   last_login_at: string | null;
+}
+
+export interface InstalledPlugin {
+  id: number;
+  plugin_id: string;
+  name: string;
+  version: string;
+  description: string | null;
+  author: string | null;
+  homepage: string | null;
+  billweave_version: string;
+  capabilities: string[];
+  is_enabled: boolean;
+  is_loaded: boolean;
+  runtime_state: PluginRuntimeState;
+  last_error: string | null;
+  installed_at: string;
+  updated_at: string;
 }
 
 export interface UserOption {

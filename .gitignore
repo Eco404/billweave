@@ -22,6 +22,9 @@ frontend/*.tsbuildinfo
 
 data/
 storage/
+/plugins/
+/plugin_data/
+/config/
 bon/
 billweave.tar
 

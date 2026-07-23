@@ -9,6 +9,7 @@ import { LedgerManagePage } from '../pages/LedgerManagePage';
 import { LedgersPage } from '../pages/LedgersPage';
 import { LedgerViewPage } from '../pages/LedgerViewPage';
 import { UsersPage } from '../pages/UsersPage';
+import { SystemSettingsPage } from '../pages/SystemSettingsPage';
 import { SessionBootstrap } from './SessionBootstrap';
 
 export default function App() {
@@ -28,6 +29,7 @@ export default function App() {
             <Route path="/settings" element={<AccountSettingsPage user={user} />} />
             <Route path="/users" element={<UsersPage user={user} />} />
             <Route path="/groups" element={<GroupsPage user={user} />} />
+            <Route path="/system" element={<SystemSettingsPage user={user} />} />
             <Route path="*" element={<Result status="404" title={t('ui.app.not_found')} />} />
           </Route>
         </Routes>

@@ -324,6 +324,51 @@ body::before {
   padding: 18px;
 }
 
+.mobile-plugin-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.mobile-plugin-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.mobile-plugin-name-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.mobile-plugin-name {
+  font-size: 17px;
+}
+
+.mobile-plugin-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  color: var(--mobile-text-soft);
+  font-size: 13px;
+}
+
+.mobile-plugin-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 2px;
+}
+
+.mobile-plugin-notice .ant-alert {
+  padding: 0;
+  background: transparent;
+  border: 0;
+}
+
 .mobile-card-title {
   font-size: 16px;
   font-weight: 700;

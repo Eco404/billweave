@@ -59,6 +59,7 @@
       "ledger_settings": "账本设置",
       "users": "用户管理",
       "groups": "权限组",
+      "system": "系统设置",
       "logout": "退出登录"
     },
     "auth": {
@@ -122,6 +123,43 @@
       "actions": "操作",
       "edit_user": "编辑用户",
       "no_members": "暂无成员"
+    },
+    "system": {
+      "title": "系统设置",
+      "plugins": "插件管理",
+      "plugin": "插件",
+      "install": "安装插件",
+      "install_hint": "插件以受信任的服务端代码运行。请只安装来源可靠的 ZIP 包；安装完成后需手动启用。",
+      "trusted_warning": "插件可以访问 BillWeave 进程及其数据",
+      "forbidden": "仅超级管理员可以访问系统设置",
+      "loading": "正在加载插件...",
+      "empty": "尚未安装插件",
+      "version": "版本",
+      "author": "作者：{author}",
+      "capabilities": "能力",
+      "enable": "启用",
+      "retry_enable": "重新启用",
+      "disable": "停用",
+      "uninstall": "卸载",
+      "uninstall_title": "卸载插件",
+      "uninstall_confirm": "确定卸载插件“{name}”吗？",
+      "purge_data": "同时删除插件数据和配置",
+      "purge_data_hint": "默认会保留 plugin_data 和 config 中的数据，便于稍后重新安装。",
+      "view_error": "查看错误",
+      "load_error": "插件加载失败",
+      "install_success": "插件已安装，当前处于停用状态",
+      "install_failed": "安装插件失败",
+      "enable_success": "插件已启用",
+      "enable_failed": "启用插件失败",
+      "disable_success": "插件已停用",
+      "disable_failed": "停用插件失败",
+      "uninstall_success": "插件已卸载",
+      "uninstall_failed": "卸载插件失败",
+      "status": {
+        "disabled": "已停用",
+        "enabled": "运行中",
+        "error": "异常"
+      }
     },
     "receipt": {
       "manage_title": "票据管理",
@@ -595,6 +633,9 @@
     },
     "user": {
       "removed_from_ledger": "已移除该用户的账本访问权限"
+    },
+    "plugin": {
+      "uninstalled": "插件已卸载"
     }
   },
   "warning": {
@@ -712,6 +753,15 @@
       "cannot_disable_self": "不能停用自己的账号",
       "ledger_owner_cannot_be_removed": "账本拥有者不能从自己的账本中移除",
       "ledger_access_not_found": "该用户没有这本账本的访问记录"
+    },
+    "plugin": {
+      "zip_required": "请选择 ZIP 格式的插件包",
+      "archive_too_large": "插件压缩包超过大小限制",
+      "invalid_archive": "插件压缩包无效：{reason}",
+      "invalid_manifest": "plugin.json 无效：{reason}",
+      "already_installed": "插件 {plugin_id} 已安装",
+      "not_found": "插件 {plugin_id} 不存在",
+      "enable_failed": "插件启用失败：{reason}"
     }
   }
 }
