@@ -20,7 +20,8 @@ os.environ["BILLWEAVE_STORAGE_DIR"] = (TEST_ROOT / "storage").as_posix()
 os.environ["BILLWEAVE_SCHEDULER_ENABLED"] = "false"
 os.environ["BILLWEAVE_CORS_ORIGINS"] = "http://testserver"
 
-from backend.app.core.database import Base, SessionLocal, engine  # noqa: E402
+from backend.app.core.database import SessionLocal, engine  # noqa: E402
+from backend.app.core.migrations import upgrade_database  # noqa: E402
 from backend.app.main import create_app  # noqa: E402
 
 
@@ -29,9 +30,13 @@ def reset_database() -> None:
     TEST_ROOT.mkdir(parents=True, exist_ok=True)
     engine.dispose()
     database_file = TEST_ROOT / "test.db"
-    if database_file.exists():
-        database_file.unlink()
-    Base.metadata.create_all(bind=engine)
+    for database_artifact in (
+        database_file,
+        database_file.with_name(f"{database_file.name}-shm"),
+        database_file.with_name(f"{database_file.name}-wal"),
+    ):
+        database_artifact.unlink(missing_ok=True)
+    upgrade_database()
     storage_root = Path(os.environ["BILLWEAVE_STORAGE_DIR"])
     if storage_root.exists():
         shutil.rmtree(storage_root)

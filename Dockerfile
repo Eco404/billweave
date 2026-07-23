@@ -19,6 +19,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 RUN pip install --no-cache-dir -r /tmp/requirements-runtime.txt
 
 COPY backend /app/backend
+COPY alembic.ini /app/alembic.ini
 COPY --from=frontend-build /frontend/dist /app/frontend_dist
 RUN mkdir -p /app/storage /app/data
 
