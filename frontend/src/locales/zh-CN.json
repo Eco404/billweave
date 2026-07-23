@@ -721,6 +721,7 @@
       "attachment_already_bound": "该票据已绑定到其他账单",
       "job_attachment_mismatch": "所选票据与解析结果不匹配",
       "parse_failed": "票据解析失败",
+      "recognizer_unavailable": "未安装或启用票据识别插件。",
       "ocr_unavailable": "OCR 服务不可用，请检查是否安装 Tesseract。",
       "ocr_failed": "OCR 识别失败",
       "upload": {

@@ -47,3 +47,35 @@ class Plugin(BillWeavePlugin):
 The context provides the plugin ID, plugin version, declared capabilities, data directory, configuration directory,
 and a plugin-specific logger. Core extension points resolve enabled providers by manifest capability through the
 plugin manager. A failing plugin is recorded as an error and does not prevent BillWeave from starting.
+
+## Receipt recognition capability
+
+Receipt recognition is provided by plugins declaring `receipt.recognizer`. BillWeave keeps attachment storage,
+parse jobs, permissions, and parsed-result persistence in core while the plugin converts a receipt file into raw text
+and structured candidates.
+
+```python
+from backend.app.plugins import (
+    BillWeavePlugin,
+    ReceiptRecognitionRequest,
+    ReceiptRecognitionResult,
+)
+
+
+class Plugin(BillWeavePlugin):
+    receipt_recognizer_priority = 100
+
+    def recognize_receipt(self, request: ReceiptRecognitionRequest) -> ReceiptRecognitionResult:
+        return ReceiptRecognitionResult(raw_text="...", parsed_result={"items": []})
+
+    def refresh_parsed_result(self, parsed_result):
+        return parsed_result
+```
+
+If multiple enabled plugins provide this capability, BillWeave selects the highest integer
+`receipt_recognizer_priority` and uses the plugin ID as a deterministic tie breaker. Parsing creates a failed job with
+`error.receipt.recognizer_unavailable` when no valid provider is enabled. Existing parsed results remain editable when
+their recognizer is unavailable.
+
+The local OCR implementation is maintained in the sibling `billweave_plugin_receipt_recognition` repository. Build
+its ZIP and upload it through System Settings > Plugin Management, then enable it before parsing receipts.

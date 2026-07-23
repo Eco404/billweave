@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 from backend.app.core.config import get_settings
 from backend.app.core.database import SessionLocal
 from backend.app.models.plugin import InstalledPlugin
-from backend.app.plugins.contracts import BillWeavePlugin, PluginContext
+from backend.app.plugins.contracts import BillWeavePlugin, CapabilityProvider, PluginContext
 from backend.app.plugins.loader import LoadedPlugin, PluginLoadError, load_plugin, unload_plugin
 
 
@@ -100,9 +100,17 @@ class PluginManager:
 
     def get_capability_providers(self, capability: str) -> tuple[BillWeavePlugin, ...]:
         """Return enabled plugin instances that declared a capability in their manifest."""
+        return tuple(provider.instance for provider in self.get_capability_provider_records(capability))
+
+    def get_capability_provider_records(self, capability: str) -> tuple[CapabilityProvider, ...]:
+        """Return enabled providers together with stable plugin identity metadata."""
         with self._lock:
             return tuple(
-                runtime.loaded_plugin.instance
+                CapabilityProvider(
+                    plugin_id=runtime.context.plugin_id,
+                    plugin_version=runtime.context.plugin_version,
+                    instance=runtime.loaded_plugin.instance,
+                )
                 for runtime in self._runtimes.values()
                 if capability in runtime.context.capabilities
             )

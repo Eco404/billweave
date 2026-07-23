@@ -1,10 +1,11 @@
 from datetime import date, timedelta, timezone, datetime
 from io import BytesIO
+import json
 import os
 from pathlib import Path
 import re
+import zipfile
 
-from backend.app.services.parse_service import parse_receipt_file
 from backend.app.services.auth_service import (
     REMEMBER_ME_SESSION_TTL_HOURS,
     cleanup_expired_sessions,
@@ -142,6 +143,59 @@ def build_test_pdf(lines: list[str]) -> bytes:
         ).encode("ascii")
     )
     return buffer.getvalue()
+
+
+def enable_test_receipt_recognizer(client) -> None:
+    manifest = {
+        "id": "test-receipt-recognizer",
+        "name": "Test Receipt Recognizer",
+        "version": "1.0.0",
+        "entrypoint": "test_receipt_recognizer:Plugin",
+        "billweave_version": ">=0.1.0,<1.0.0",
+        "capabilities": ["receipt.recognizer"],
+    }
+    source = """
+from backend.app.plugins import BillWeavePlugin, ReceiptRecognitionResult
+
+class Plugin(BillWeavePlugin):
+    def recognize_receipt(self, request):
+        return ReceiptRecognitionResult(
+            raw_text="Sample Store\\nApple 3,40\\nTOTAL 3,40",
+            parsed_result={
+                "merchant_candidate": "Sample Store",
+                "date_candidate": "2026-04-01",
+                "total_amount_candidate": 3.4,
+                "currency_candidate": "EUR",
+                "items": [{
+                    "item_id": "item-1",
+                    "raw_text": "Apple 3,40",
+                    "name": "Apple",
+                    "amount_cents": 340,
+                    "kind": "item",
+                    "detail": None,
+                    "confidence": 1.0,
+                    "search_query": "Apple Sample Store",
+                }],
+                "ignored_lines": [],
+                "warnings": [],
+            },
+        )
+
+    def refresh_parsed_result(self, parsed_result):
+        return dict(parsed_result)
+"""
+    archive_buffer = BytesIO()
+    with zipfile.ZipFile(archive_buffer, "w", zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr("plugin.json", json.dumps(manifest))
+        archive.writestr("test_receipt_recognizer.py", source)
+
+    install_response = client.post(
+        "/api/system/plugins/install",
+        files={"file": ("test-receipt-recognizer.zip", archive_buffer.getvalue(), "application/zip")},
+    )
+    assert install_response.status_code == 201, install_response.text
+    enable_response = client.post("/api/system/plugins/test-receipt-recognizer/enable")
+    assert enable_response.status_code == 200, enable_response.text
 
 
 def test_setup_can_only_run_once(client):
@@ -726,6 +780,7 @@ def test_receipt_upload_rejects_unsupported_file_types(client):
 
 def test_attachment_parse_can_be_started_manually(client):
     initialize_superadmin(client)
+    enable_test_receipt_recognizer(client)
     ledger = create_ledger(client)
     upload_response = client.post(
         f"/api/ledgers/{ledger['id']}/attachments",
@@ -746,54 +801,28 @@ def test_attachment_parse_can_be_started_manually(client):
     assert repeated_parse.json()["id"] == payload["id"]
 
 
-def test_lidl_ocr_rules_keep_rabatt_stop_at_total_and_merge_pfand_details(monkeypatch):
-    ocr_text = """LIDL
+def test_attachment_parse_fails_without_enabled_recognizer(client):
+    initialize_superadmin(client)
+    ledger = create_ledger(client)
+    upload_response = client.post(
+        f"/api/ledgers/{ledger['id']}/attachments",
+        files={"file": ("sample_receipt.pdf", BytesIO(build_test_pdf(["TOTAL 12.34"])), "application/pdf")},
+    )
+    attachment_id = upload_response.json()["attachment"]["id"]
 
-Hüttenstraße 23 / Auf dem Dorn
-30165 Hannover
+    parse_response = client.post(f"/api/ledgers/{ledger['id']}/attachments/{attachment_id}/parse")
 
-EUR
-Möhren 1kg 1,19 A
-Lidl Plus Rabatt -8, 09
-Zwiebeln rot 0,99 A
-Lidl Plus Rabatt -8,08
-Preisvorteil -1,60
-Pfandrückgabe -1,75 A
--7 Xx 0,25
-Pfandrückgabe -17,50 B
--70 x 0,25
-zu zahlen 17,55
-Kreditkarte 17,55
-Gesamter Preisvorteil 4,98
-"""
-
-    monkeypatch.setattr("backend.app.services.parse_service._extract_image_text", lambda _path: ocr_text)
-
-    raw_text, parsed = parse_receipt_file(Path("bon/PNG-Bild.png"), "image/png")
-
-    assert "zu zahlen 17,55" in raw_text
-    assert parsed["total_amount_candidate"] == 17.55
-
-    names = [item["name"] for item in parsed["items"]]
-    assert "zu zahlen" not in names
-    assert "Kreditkarte" not in names
-    assert "7 x" not in names
-    assert "70 x" not in names
-
-    rabatt_items = [item for item in parsed["items"] if item["name"] == "Lidl Plus Rabatt"]
-    assert [item["amount_cents"] for item in rabatt_items] == [-9, -8]
-    assert all(item["kind"] == "discount" for item in rabatt_items)
-
-    preisvorteil = next(item for item in parsed["items"] if item["name"] == "Preisvorteil")
-    assert preisvorteil["kind"] == "discount"
-    assert preisvorteil["amount_cents"] == -160
-
-    pfand_refund_items = [item for item in parsed["items"] if item["name"] == "Pfandrückgabe"]
-    assert [item["detail"] for item in pfand_refund_items] == ["-7 x 0,25", "-70 x 0,25"]
+    assert parse_response.status_code == 200, parse_response.text
+    assert parse_response.json()["status"] == "failed"
+    assert parse_response.json()["error"] == {
+        "code": "error.receipt.recognizer_unavailable",
+        "params": {},
+    }
 
 
 def test_expense_draft_lifecycle_and_delete_cleans_attachment(client):
     initialize_superadmin(client)
+    enable_test_receipt_recognizer(client)
     ledger = create_ledger(client)
 
     upload_response = client.post(
@@ -959,6 +988,7 @@ def test_expired_draft_cleanup_uses_updated_time_and_removes_attachment(client, 
 
 def test_creating_expense_from_draft_removes_draft(client):
     initialize_superadmin(client)
+    enable_test_receipt_recognizer(client)
     ledger = create_ledger(client)
     alice = create_member(client, ledger["id"], "Alice")
     bob = create_member(client, ledger["id"], "Bob")

@@ -721,6 +721,7 @@
       "attachment_already_bound": "This receipt is already bound to another expense",
       "job_attachment_mismatch": "The selected receipt does not match the parse result",
       "parse_failed": "Receipt parsing failed",
+      "recognizer_unavailable": "No receipt recognition plugin is installed and enabled.",
       "ocr_unavailable": "OCR is unavailable. Check whether Tesseract is installed.",
       "ocr_failed": "OCR failed",
       "upload": {

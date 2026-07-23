@@ -3,6 +3,7 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 
 @dataclass(frozen=True)
@@ -29,3 +30,10 @@ class BillWeavePlugin:
 
     def on_unload(self) -> None:
         pass
+
+
+@dataclass(frozen=True)
+class CapabilityProvider:
+    plugin_id: str
+    plugin_version: str
+    instance: Any

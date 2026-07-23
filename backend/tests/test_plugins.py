@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import os
+import sys
 import zipfile
 from io import BytesIO
 from pathlib import Path
@@ -26,6 +27,7 @@ def build_plugin_archive(
     entrypoint: str = "demo_plugin:Plugin",
     module_source: str | None = None,
     wrapper: str | None = None,
+    extra_files: dict[str, str] | None = None,
 ) -> bytes:
     manifest = {
         "id": plugin_id,
@@ -55,6 +57,8 @@ class Plugin(BillWeavePlugin):
     with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
         archive.writestr(f"{prefix}plugin.json", json.dumps(manifest))
         archive.writestr(f"{prefix}demo_plugin.py", source)
+        for file_name, content in (extra_files or {}).items():
+            archive.writestr(f"{prefix}{file_name}", content)
     return buffer.getvalue()
 
 
@@ -97,6 +101,32 @@ def test_plugin_install_lifecycle_and_preserved_data(client: TestClient) -> None
     assert data_dir.exists()
     assert config_dir.exists()
     assert not (Path(os.environ["BILLWEAVE_PLUGINS_DIR"]) / "demo-plugin").exists()
+
+
+def test_enabled_plugin_can_lazy_import_and_unload_private_modules(client: TestClient) -> None:
+    initialize_superadmin(client)
+    source = """
+from backend.app.plugins import BillWeavePlugin
+
+class Plugin(BillWeavePlugin):
+    def read_lazy_value(self):
+        from lazy_dependency import VALUE
+        return VALUE
+"""
+    archive = build_plugin_archive(
+        plugin_id="lazy-plugin",
+        module_source=source,
+        extra_files={"lazy_dependency.py": "VALUE = 'loaded lazily'\n"},
+    )
+    assert install(client, archive).status_code == 201
+    assert client.post("/api/system/plugins/lazy-plugin/enable").status_code == 200
+
+    provider = plugin_manager.get_capability_providers("test.lifecycle")[0]
+    assert provider.read_lazy_value() == "loaded lazily"
+    assert "lazy_dependency" in sys.modules
+
+    assert client.post("/api/system/plugins/lazy-plugin/disable").status_code == 200
+    assert "lazy_dependency" not in sys.modules
 
 
 def test_plugin_uninstall_can_purge_data(client: TestClient) -> None:

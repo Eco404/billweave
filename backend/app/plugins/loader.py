@@ -16,7 +16,8 @@ class PluginLoadError(RuntimeError):
 @dataclass(frozen=True)
 class LoadedPlugin:
     instance: BillWeavePlugin
-    module_names: tuple[str, ...]
+    plugin_root: Path
+    search_paths: tuple[str, ...]
 
 
 def validate_entrypoint_source(plugin_root: Path, entrypoint: str) -> None:
@@ -34,6 +35,7 @@ def load_plugin(plugin_root: Path, entrypoint: str) -> LoadedPlugin:
     _remove_modules_from_root(resolved_root)
 
     original_path = list(sys.path)
+    retained_paths: tuple[str, ...] = ()
     importlib.invalidate_caches()
     try:
         sys.path.insert(0, str(resolved_root))
@@ -46,14 +48,20 @@ def load_plugin(plugin_root: Path, entrypoint: str) -> LoadedPlugin:
                 f"Entrypoint {entrypoint!r} must reference a BillWeavePlugin subclass."
             )
         instance = plugin_type()
-        module_names = tuple(
-            sorted(
-                (name for name, item in sys.modules.items() if _module_is_within(item, resolved_root)),
-                key=lambda item: (item.count("."), item),
-                reverse=True,
+        retained_paths = tuple(
+            dict.fromkeys(
+                path
+                for path in sys.path
+                if _path_is_within(path, resolved_root)
             )
         )
-        return LoadedPlugin(instance=instance, module_names=module_names)
+        if str(resolved_root) not in retained_paths:
+            retained_paths = (str(resolved_root), *retained_paths)
+        return LoadedPlugin(
+            instance=instance,
+            plugin_root=resolved_root,
+            search_paths=retained_paths,
+        )
     except PluginLoadError:
         _remove_modules_from_root(resolved_root)
         raise
@@ -62,11 +70,16 @@ def load_plugin(plugin_root: Path, entrypoint: str) -> LoadedPlugin:
         raise PluginLoadError(f"Failed to import plugin entrypoint {entrypoint!r}: {exc}") from exc
     finally:
         sys.path[:] = original_path
+        for path in reversed(retained_paths):
+            if path not in sys.path:
+                sys.path.insert(0, path)
 
 
 def unload_plugin(loaded_plugin: LoadedPlugin) -> None:
-    for module_name in loaded_plugin.module_names:
-        sys.modules.pop(module_name, None)
+    _remove_modules_from_root(loaded_plugin.plugin_root)
+    for path in loaded_plugin.search_paths:
+        while path in sys.path:
+            sys.path.remove(path)
     importlib.invalidate_caches()
 
 
@@ -91,6 +104,14 @@ def _module_is_within(module: ModuleType | object | None, root: Path) -> bool:
         return False
     try:
         Path(file_name).resolve().relative_to(root)
+    except (OSError, ValueError):
+        return False
+    return True
+
+
+def _path_is_within(value: str, root: Path) -> bool:
+    try:
+        Path(value).resolve().relative_to(root)
     except (OSError, ValueError):
         return False
     return True

@@ -11,9 +11,10 @@ from backend.app.models.attachment import Attachment, ReceiptParseJob
 from backend.app.models.enums import AccessRole, ExpenseSourceType, ReceiptJobStatus
 from backend.app.models.expense import Expense
 from backend.app.models.expense_draft import ExpenseDraft
+from backend.app.plugins.receipt_recognition import ReceiptRecognitionError
 from backend.app.services.expense_draft_service import clear_attachment_from_drafts
 from backend.app.services.file_service import absolute_storage_path, delete_storage_file, save_receipt_upload
-from backend.app.services.parse_service import ParseServiceError, parse_receipt_file, refresh_parsed_result_warnings
+from backend.app.services.receipt_recognition_service import recognize_receipt, refresh_parsed_result
 
 
 UNBOUND_ATTACHMENT_TTL_HOURS = 24
@@ -134,17 +135,21 @@ def _process_receipt_job(db: Session, job: ReceiptParseJob, attachment: Attachme
     db.commit()
     db.refresh(job)
     try:
-        raw_text, parsed = parse_receipt_file(absolute_storage_path(attachment.file_path), attachment.mime_type)
+        result = recognize_receipt(
+            absolute_storage_path(attachment.file_path),
+            attachment.mime_type,
+            attachment.file_name,
+        )
         job.status = ReceiptJobStatus.DONE
-        job.raw_text = raw_text
-        job.parsed_result_json = parsed
+        job.raw_text = result.raw_text
+        job.parsed_result_json = result.parsed_result
         job.error_message = None
         job.finished_at = utcnow()
         job.updated_at = utcnow()
         db.commit()
         db.refresh(job)
         return job
-    except ParseServiceError as exc:
+    except ReceiptRecognitionError as exc:
         error_code = exc.code
     except Exception:
         error_code = "error.receipt.parse_failed"
@@ -205,7 +210,7 @@ def update_receipt_job_result(
     if job.status != ReceiptJobStatus.DONE:
         raise_app_error(status.HTTP_409_CONFLICT, "error.receipt.job_not_done")
 
-    job.parsed_result_json = refresh_parsed_result_warnings(parsed_result_json)
+    job.parsed_result_json = refresh_parsed_result(parsed_result_json)
     job.updated_at = utcnow()
     db.commit()
     db.refresh(job)
