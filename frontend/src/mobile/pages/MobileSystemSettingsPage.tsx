@@ -3,12 +3,16 @@ import {
   PauseCircleOutlined,
   PlayCircleOutlined,
   ReloadOutlined,
+  SettingOutlined,
   UploadOutlined,
 } from '@ant-design/icons';
 import { Alert, Button, Checkbox, Empty, Modal, Result, Space, Tag, Typography } from 'antd';
 import { useRef, useState } from 'react';
 
 import type { CurrentUser, InstalledPlugin } from '../../api/types';
+import { ModelProviderManager } from '../../components/ModelProviderManager';
+import { PluginConfigurationEditor } from '../../components/PluginConfigurationEditor';
+import { ReceiptMaintenanceSettings } from '../../components/ReceiptMaintenanceSettings';
 import { usePluginManagement } from '../../app/pluginManagement';
 import { useI18n } from '../../i18n';
 import { MobilePanelCard } from '../components/MobileCard';
@@ -36,6 +40,7 @@ export function MobileSystemSettingsPage({ user }: MobileSystemSettingsPageProps
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [uninstallTarget, setUninstallTarget] = useState<InstalledPlugin | null>(null);
   const [purgeData, setPurgeData] = useState(false);
+  const [configTarget, setConfigTarget] = useState<InstalledPlugin | null>(null);
 
   if (!canManagePlugins) {
     return <Result status="403" title={t('ui.system.forbidden')} />;
@@ -124,6 +129,11 @@ export function MobileSystemSettingsPage({ user }: MobileSystemSettingsPageProps
                     {t('ui.system.disable')}
                   </Button>
                 ) : null}
+                {plugin.has_system_config ? (
+                  <Button icon={<SettingOutlined />} onClick={() => setConfigTarget(plugin)}>
+                    {t('ui.system.configure')}
+                  </Button>
+                ) : null}
                 <Button danger icon={<DeleteOutlined />} onClick={() => setUninstallTarget(plugin)}>
                   {t('ui.system.uninstall')}
                 </Button>
@@ -132,6 +142,22 @@ export function MobileSystemSettingsPage({ user }: MobileSystemSettingsPageProps
           ))}
         </section>
       )}
+
+      <ModelProviderManager shared compact />
+
+      <MobilePanelCard>
+        <ReceiptMaintenanceSettings />
+      </MobilePanelCard>
+
+      <Modal
+        open={Boolean(configTarget)}
+        title={`${t('ui.system.configure')} · ${configTarget?.name ?? ''}`}
+        footer={null}
+        destroyOnClose
+        onCancel={() => setConfigTarget(null)}
+      >
+        {configTarget ? <PluginConfigurationEditor pluginId={configTarget.plugin_id} scope="system" /> : null}
+      </Modal>
 
       <Modal
         open={Boolean(uninstallTarget)}

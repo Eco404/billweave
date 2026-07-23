@@ -6,6 +6,7 @@ import { api, describeApiMessage } from '../../api/client';
 import type { ApiMessageResponse, CurrentUser } from '../../api/types';
 import { formatPermissionGroup } from '../../app/format';
 import { getSupportedLocales, setLocale, useI18n } from '../../i18n';
+import { UserPluginConfigurationSettings } from '../../components/UserPluginConfigurationSettings';
 import { MobilePage } from '../components/MobilePage';
 
 interface MobileAccountSettingsPageProps {
@@ -225,6 +226,11 @@ export function MobileAccountSettingsPage({ user }: MobileAccountSettingsPagePro
           <Button block loading={logoutOtherSessionsMutation.isPending} onClick={() => logoutOtherSessionsMutation.mutate()}>
             {t('ui.settings.logout_other_sessions')}
           </Button>
+        </section>
+
+        <section className="mobile-surface-card mobile-panel mobile-stack compact">
+          <div className="mobile-card-title">{t('ui.settings.plugin_preferences')}</div>
+          <UserPluginConfigurationSettings />
         </section>
 
         <section className="mobile-surface-card mobile-panel mobile-stack compact">

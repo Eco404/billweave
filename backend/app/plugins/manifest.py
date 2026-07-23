@@ -15,6 +15,7 @@ ENTRYPOINT_PATTERN = re.compile(
     r"^[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*:[A-Za-z_][A-Za-z0-9_]*$"
 )
 CAPABILITY_PATTERN = re.compile(r"^[a-z][a-z0-9_.-]{1,63}$")
+RESOURCE_PATH_PATTERN = re.compile(r"^[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*$")
 
 
 class PluginManifest(BaseModel):
@@ -29,6 +30,11 @@ class PluginManifest(BaseModel):
     entrypoint: str = Field(min_length=3, max_length=255)
     billweave_version: str = Field(default=">=0.1.0,<1.0.0", min_length=1, max_length=128)
     capabilities: list[str] = Field(default_factory=list, max_length=64)
+    requirements: str | None = Field(default=None, max_length=255)
+    config_schema: str | None = Field(default=None, max_length=255)
+    user_config_schema: str | None = Field(default=None, max_length=255)
+    webui: str | None = Field(default=None, max_length=255)
+    uses_models: bool = False
 
     @field_validator("id")
     @classmethod
@@ -75,6 +81,15 @@ class PluginManifest(BaseModel):
             if item not in normalized:
                 normalized.append(item)
         return normalized
+
+    @field_validator("requirements", "config_schema", "user_config_schema", "webui")
+    @classmethod
+    def validate_resource_path(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        if not RESOURCE_PATH_PATTERN.fullmatch(value) or value.startswith(".") or ".." in value.split("/"):
+            raise ValueError("must be a safe relative plugin path")
+        return value
 
     def as_json(self) -> dict[str, Any]:
         return self.model_dump(mode="json")

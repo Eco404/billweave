@@ -5,6 +5,7 @@ from backend.app.core.database import SessionLocal
 from backend.app.services.auth_service import cleanup_expired_sessions
 from backend.app.services.expense_draft_service import cleanup_expired_expense_drafts
 from backend.app.services.receipt_service import cleanup_unbound_attachments, process_queued_jobs
+from backend.app.services.system_maintenance_service import cleanup_receipt_history
 from backend.app.services.settlement_service import generate_due_draft_batches
 
 _scheduler: BackgroundScheduler | None = None
@@ -15,6 +16,11 @@ def run_receipt_job_poll() -> None:
         process_queued_jobs(db)
         cleanup_expired_expense_drafts(db)
         cleanup_unbound_attachments(db)
+
+
+def run_receipt_maintenance_poll() -> None:
+    with SessionLocal() as db:
+        cleanup_receipt_history(db)
 
 
 def run_settlement_poll() -> None:
@@ -36,6 +42,13 @@ def start_scheduler() -> None:
         return
     scheduler = BackgroundScheduler(timezone="UTC")
     scheduler.add_job(run_receipt_job_poll, "interval", seconds=settings.receipt_poll_seconds, id="receipt-poll", replace_existing=True)
+    scheduler.add_job(
+        run_receipt_maintenance_poll,
+        "interval",
+        seconds=settings.receipt_maintenance_poll_seconds,
+        id="receipt-maintenance-poll",
+        replace_existing=True,
+    )
     scheduler.add_job(run_settlement_poll, "interval", seconds=settings.settlement_poll_seconds, id="settlement-poll", replace_existing=True)
     scheduler.add_job(
         run_session_cleanup_poll,

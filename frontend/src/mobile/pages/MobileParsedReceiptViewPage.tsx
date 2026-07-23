@@ -43,7 +43,10 @@ function ParsedReceiptItemCard({
   return (
     <div className="receipt-parse-assistant__item readonly">
       <div className="mobile-parse-item-header">
-        <div className="mobile-parse-item-name">{item.name}</div>
+        <div className="mobile-parse-item-name-wrap">
+          <div className="mobile-parse-item-name">{item.name}</div>
+          {item.inferred_name ? <Typography.Text type="secondary" className="receipt-parse-assistant__inferred-name">{item.inferred_name}</Typography.Text> : null}
+        </div>
         <div className="mobile-parse-item-amount">{formatCents(item.amount_cents)}</div>
       </div>
       <div className="receipt-parse-assistant__item-actions">

@@ -3,7 +3,50 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, Protocol
+
+
+@dataclass(frozen=True)
+class PluginModelRequest:
+    messages: list[dict[str, Any]]
+    tools: list[dict[str, Any]] | None = None
+    tool_choice: str | dict[str, Any] | None = None
+    response_format: dict[str, Any] | None = None
+    parameters: dict[str, Any] | None = None
+    operation_id: str | None = None
+
+
+@dataclass(frozen=True)
+class PluginModelResponse:
+    content: str | None
+    tool_calls: list[dict[str, Any]]
+    finish_reason: str | None
+    usage: dict[str, int | None]
+    estimated_cost: str | None
+    model_profile_id: int
+    model_profile_revision: int
+
+
+class PluginModelGateway(Protocol):
+    def list_available(self, requesting_user_id: int) -> tuple[dict[str, Any], ...]:
+        ...
+
+    def generate(
+        self,
+        requesting_user_id: int,
+        request: PluginModelRequest,
+        *,
+        model_profile_id: int | None = None,
+    ) -> PluginModelResponse:
+        ...
+
+
+class PluginConfigurationStore(Protocol):
+    def get_system(self) -> dict[str, Any]:
+        ...
+
+    def get_user(self, user_id: int) -> dict[str, Any]:
+        ...
 
 
 @dataclass(frozen=True)
@@ -14,6 +57,8 @@ class PluginContext:
     data_dir: Path
     config_dir: Path
     logger: logging.Logger
+    models: PluginModelGateway
+    configuration: PluginConfigurationStore
 
 
 class BillWeavePlugin:

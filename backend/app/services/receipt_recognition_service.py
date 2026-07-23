@@ -23,8 +23,21 @@ def recognize_receipt(
     file_path: Path,
     mime_type: str,
     file_name: str,
+    *,
+    requesting_user_id: int,
+    model_profile_id: int | None = None,
+    attachment_id: int | None = None,
+    job_id: int | None = None,
 ) -> ReceiptRecognitionResult:
-    request = ReceiptRecognitionRequest(file_path=file_path, mime_type=mime_type, file_name=file_name)
+    request = ReceiptRecognitionRequest(
+        file_path=file_path,
+        mime_type=mime_type,
+        file_name=file_name,
+        requesting_user_id=requesting_user_id,
+        model_profile_id=model_profile_id,
+        attachment_id=attachment_id,
+        job_id=job_id,
+    )
     try:
         result = provider.instance.recognize_receipt(request)
     except ReceiptRecognitionError:

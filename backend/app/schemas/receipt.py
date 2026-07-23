@@ -27,6 +27,8 @@ class ReceiptJobRead(APIModel):
     parsed_result_json: dict[str, Any] | None = None
     error: MessageDescriptor | None = None
     provider_plugin_id: str | None = None
+    requested_by_user_id: int
+    model_profile_id: int | None = None
     created_at: datetime
     updated_at: datetime
     finished_at: datetime | None = None
@@ -34,6 +36,20 @@ class ReceiptJobRead(APIModel):
 
 class ReceiptJobUpdate(APIModel):
     parsed_result_json: dict[str, Any]
+
+
+class ReceiptResultVersionRead(APIModel):
+    id: int
+    receipt_parse_job_id: int
+    version_number: int
+    result_kind: str
+    result_json: dict[str, Any]
+    provider_plugin_id: str | None = None
+    provider_plugin_version: str | None = None
+    model_profile_id: int | None = None
+    model_profile_revision: int | None = None
+    created_by_user_id: int
+    created_at: datetime
 
 
 class AttachmentUploadResponse(APIModel):

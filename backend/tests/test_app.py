@@ -13,8 +13,13 @@ from backend.app.services.auth_service import (
 from backend.app.services.expense_draft_service import cleanup_expired_expense_drafts
 from backend.app.services.settlement_service import generate_due_draft_batches
 from backend.app.models.expense_draft import ExpenseDraft
+from backend.app.models.attachment import Attachment, ReceiptParseJob, ReceiptParseResultVersion
+from backend.app.models.enums import ReceiptJobStatus
 from backend.app.models.ledger import Ledger
 from backend.app.models.user import UserSession
+from backend.app.core.database import SessionLocal
+from backend.app.services.receipt_service import process_queued_jobs
+from backend.app.core.security import utcnow
 
 
 def initialize_superadmin(client):
@@ -150,6 +155,7 @@ def enable_test_receipt_recognizer(
     *,
     plugin_id: str = "test-receipt-recognizer",
     plugin_name: str = "Test Receipt Recognizer",
+    uses_models: bool = False,
 ) -> None:
     module_name = plugin_id.replace("-", "_")
     manifest = {
@@ -159,6 +165,7 @@ def enable_test_receipt_recognizer(
         "entrypoint": f"{module_name}:Plugin",
         "billweave_version": ">=0.1.0,<1.0.0",
         "capabilities": ["receipt.recognizer"],
+        "uses_models": uses_models,
     }
     source = """
 from backend.app.plugins import BillWeavePlugin, ReceiptRecognitionResult
@@ -204,6 +211,16 @@ class Plugin(BillWeavePlugin):
     assert enable_response.status_code == 200, enable_response.text
 
 
+def complete_receipt_job(client, ledger_id: int, response):
+    payload = response.json()
+    assert payload["status"] == "queued", payload
+    with SessionLocal() as db:
+        assert process_queued_jobs(db) == 1
+    completed = client.get(f"/api/ledgers/{ledger_id}/receipt-jobs/{payload['id']}")
+    assert completed.status_code == 200, completed.text
+    return completed
+
+
 def test_setup_can_only_run_once(client):
     assert client.get("/api/setup/status").json() == {"initialized": False}
     initialize_superadmin(client)
@@ -213,6 +230,290 @@ def test_setup_can_only_run_once(client):
         json={"username": "admin2", "email": "admin2@example.com", "password": "password123"},
     )
     assert second_attempt.status_code == 409
+
+
+def _create_model_profile_payload(name="Vision model", model_id="vision-model"):
+    return {
+        "name": name,
+        "model_id": model_id,
+        "capability_overrides": {"vision": "supported", "tools": "unknown"},
+        "default_parameters": {"temperature": 0},
+        "extra_body": {},
+        "max_concurrency": 1,
+        "queue_timeout_seconds": 120,
+        "connect_timeout_seconds": 20,
+        "read_timeout_seconds": 120,
+        "connect_retries": 2,
+        "http_retries": 2,
+        "read_timeout_retries": 0,
+        "is_enabled": True,
+    }
+
+
+def test_personal_model_provider_keeps_secrets_write_only_and_requires_plugin_grant(client):
+    initialize_superadmin(client)
+    enable_test_receipt_recognizer(client)
+
+    create_response = client.post(
+        "/api/model-providers",
+        json={
+            "name": "Personal API",
+            "base_url": "https://models.example.com/v1",
+            "api_key": "private-key",
+            "custom_headers": {"X-Account": "private-value"},
+        },
+    )
+    assert create_response.status_code == 201, create_response.text
+    connection = create_response.json()["connection"]
+    assert connection["has_api_key"] is True
+    assert connection["custom_header_names"] == ["X-Account"]
+    assert "private-key" not in create_response.text
+    assert "private-value" not in create_response.text
+
+    profile_response = client.post(
+        f"/api/model-providers/{connection['id']}/profiles",
+        json=_create_model_profile_payload(),
+    )
+    assert profile_response.status_code == 201, profile_response.text
+    profile = profile_response.json()
+    assert client.get("/api/model-providers/available/test-receipt-recognizer").json() == []
+
+    grant_response = client.put(
+        f"/api/model-providers/profiles/{profile['id']}/grants",
+        json={
+            "plugin_id": "test-receipt-recognizer",
+            "permission_groups": [],
+            "allowed_user_ids": [],
+            "denied_user_ids": [],
+            "is_default": True,
+        },
+    )
+    assert grant_response.status_code == 200, grant_response.text
+    assert grant_response.json()["allowed_user_ids"] == [1]
+    available = client.get("/api/model-providers/available/test-receipt-recognizer").json()
+    assert [item["id"] for item in available] == [profile["id"]]
+    assert available[0]["is_default"] is True
+
+
+def test_personal_model_provider_cannot_reference_environment_or_private_network(client):
+    initialize_superadmin(client)
+    response = client.post(
+        "/api/model-providers",
+        json={
+            "name": "Unsafe personal API",
+            "base_url": "http://127.0.0.1:11434/v1",
+            "api_key_env_var": "BILLWEAVE_MODEL_KEY_LOCAL",
+            "allow_private_network": True,
+            "allow_insecure_http": True,
+        },
+    )
+    assert response.status_code == 403, response.text
+
+
+def test_shared_model_grant_uses_group_allow_and_user_deny(client):
+    initialize_superadmin(client)
+    enable_test_receipt_recognizer(client)
+    first_user_response = client.post(
+        "/api/users",
+        json={"username": "allowed", "password": "password123", "permission_group": "user"},
+    )
+    second_user_response = client.post(
+        "/api/users",
+        json={"username": "denied", "password": "password123", "permission_group": "user"},
+    )
+    assert first_user_response.status_code == 200, first_user_response.text
+    assert second_user_response.status_code == 200, second_user_response.text
+    allowed_user = first_user_response.json()
+    denied_user = second_user_response.json()
+
+    connection_response = client.post(
+        "/api/system/model-providers",
+        json={
+            "name": "Shared API",
+            "base_url": "https://shared.example.com/v1",
+            "api_key_env_var": "BILLWEAVE_MODEL_KEY_SHARED",
+        },
+    )
+    assert connection_response.status_code == 201, connection_response.text
+    connection = connection_response.json()["connection"]
+    profile_response = client.post(
+        f"/api/system/model-providers/{connection['id']}/profiles",
+        json=_create_model_profile_payload("Shared vision", "shared-vision"),
+    )
+    assert profile_response.status_code == 201, profile_response.text
+    profile = profile_response.json()
+    grant_response = client.put(
+        f"/api/system/model-providers/profiles/{profile['id']}/grants",
+        json={
+            "plugin_id": "test-receipt-recognizer",
+            "permission_groups": ["user"],
+            "allowed_user_ids": [],
+            "denied_user_ids": [denied_user["id"]],
+            "is_default": True,
+        },
+    )
+    assert grant_response.status_code == 200, grant_response.text
+
+    login(client, "allowed", "password123")
+    allowed_models = client.get("/api/model-providers/available/test-receipt-recognizer")
+    assert allowed_models.status_code == 200, allowed_models.text
+    assert [item["id"] for item in allowed_models.json()] == [profile["id"]]
+
+    login(client, "denied", "password123")
+    denied_models = client.get("/api/model-providers/available/test-receipt-recognizer")
+    assert denied_models.status_code == 200, denied_models.text
+    assert denied_models.json() == []
+
+
+def test_shared_model_external_data_consent_is_revision_bound(client):
+    initialize_superadmin(client)
+    enable_test_receipt_recognizer(client, uses_models=True)
+    user_response = client.post(
+        "/api/users",
+        json={"username": "receipt-user", "password": "password123", "permission_group": "user"},
+    )
+    assert user_response.status_code == 200, user_response.text
+
+    connection_response = client.post(
+        "/api/system/model-providers",
+        json={
+            "name": "Shared receipt API",
+            "base_url": "https://shared.example.com/v1",
+            "api_key_env_var": "BILLWEAVE_MODEL_KEY_SHARED",
+        },
+    )
+    connection = connection_response.json()["connection"]
+    profile_payload = _create_model_profile_payload("Shared receipt model", "receipt-model")
+    profile_payload["privacy_notice_enabled"] = True
+    profile_response = client.post(
+        f"/api/system/model-providers/{connection['id']}/profiles",
+        json=profile_payload,
+    )
+    assert profile_response.status_code == 201, profile_response.text
+    profile = profile_response.json()
+    grant_response = client.put(
+        f"/api/system/model-providers/profiles/{profile['id']}/grants",
+        json={
+            "plugin_id": "test-receipt-recognizer",
+            "permission_groups": ["user"],
+            "allowed_user_ids": [],
+            "denied_user_ids": [],
+            "is_default": True,
+        },
+    )
+    assert grant_response.status_code == 200, grant_response.text
+
+    login(client, "receipt-user", "password123")
+    available = client.get("/api/model-providers/available/test-receipt-recognizer").json()
+    assert available[0]["consent_required"] is True
+    assert available[0]["consented"] is False
+    consent_response = client.post(
+        "/api/model-providers/available/test-receipt-recognizer/consent",
+        json={"model_profile_id": profile["id"]},
+    )
+    assert consent_response.status_code == 200, consent_response.text
+    assert consent_response.json()["consented"] is True
+
+    login(client, "admin", "password123")
+    profile_payload["privacy_notice"] = "Updated disclosure"
+    update_response = client.put(
+        f"/api/system/model-providers/profiles/{profile['id']}",
+        json=profile_payload,
+    )
+    assert update_response.status_code == 200, update_response.text
+    login(client, "receipt-user", "password123")
+    assert client.get(
+        "/api/model-providers/available/test-receipt-recognizer"
+    ).json()[0]["consented"] is False
+
+
+def test_receipt_history_cleanup_applies_retention_and_keeps_referenced_jobs(client, db_session):
+    initialize_superadmin(client)
+    ledger = create_ledger(client)
+    upload = client.post(
+        f"/api/ledgers/{ledger['id']}/attachments",
+        files={"file": ("receipt.pdf", build_test_pdf(["TOTAL 1.00"]), "application/pdf")},
+    )
+    assert upload.status_code == 200, upload.text
+    attachment_id = upload.json()["attachment"]["id"]
+
+    now = utcnow()
+    completed_job = ReceiptParseJob(
+        ledger_id=ledger["id"],
+        attachment_id=attachment_id,
+        status=ReceiptJobStatus.DONE,
+        requested_by_user_id=1,
+        created_at=now,
+        updated_at=now,
+        finished_at=now,
+        parsed_result_json={"items": []},
+    )
+    db_session.add(completed_job)
+    db_session.flush()
+    for version_number in range(1, 5):
+        db_session.add(
+            ReceiptParseResultVersion(
+                receipt_parse_job_id=completed_job.id,
+                version_number=version_number,
+                result_kind="correction" if version_number > 1 else "provider",
+                result_json={"items": [], "version": version_number},
+                created_by_user_id=1,
+                created_at=now,
+            )
+        )
+    expired_failed_job = ReceiptParseJob(
+        ledger_id=ledger["id"],
+        attachment_id=attachment_id,
+        status=ReceiptJobStatus.FAILED,
+        error_message="error.receipt.parse_failed",
+        requested_by_user_id=1,
+        created_at=now - timedelta(days=40),
+        updated_at=now - timedelta(days=40),
+        finished_at=now - timedelta(days=40),
+    )
+    db_session.add(expired_failed_job)
+    referenced_failed_job = ReceiptParseJob(
+        ledger_id=ledger["id"],
+        attachment_id=attachment_id,
+        status=ReceiptJobStatus.FAILED,
+        error_message="error.receipt.parse_failed",
+        requested_by_user_id=1,
+        created_at=now - timedelta(days=40),
+        updated_at=now - timedelta(days=40),
+        finished_at=now - timedelta(days=40),
+    )
+    db_session.add(referenced_failed_job)
+    db_session.flush()
+    db_session.add(
+        ExpenseDraft(
+            ledger_id=ledger["id"],
+            attachment_id=attachment_id,
+            receipt_parse_job_id=referenced_failed_job.id,
+            payload_json={},
+            created_by_user_id=1,
+            created_at=now,
+            updated_at=now,
+        )
+    )
+    db_session.commit()
+    expired_failed_job_id = expired_failed_job.id
+    referenced_failed_job_id = referenced_failed_job.id
+
+    settings_response = client.put(
+        "/api/system/maintenance/receipt",
+        json={"result_version_retention_count": 2, "failed_job_retention_days": 30},
+    )
+    assert settings_response.status_code == 200, settings_response.text
+    cleanup_response = client.post("/api/system/maintenance/receipt/cleanup")
+    assert cleanup_response.status_code == 200, cleanup_response.text
+    assert cleanup_response.json() == {"removed_result_versions": 2, "removed_failed_jobs": 1}
+    db_session.expire_all()
+    remaining_versions = db_session.query(ReceiptParseResultVersion).filter_by(
+        receipt_parse_job_id=completed_job.id
+    ).order_by(ReceiptParseResultVersion.version_number).all()
+    assert [item.version_number for item in remaining_versions] == [3, 4]
+    assert db_session.get(ReceiptParseJob, expired_failed_job_id) is None
+    assert db_session.get(ReceiptParseJob, referenced_failed_job_id) is not None
 
 
 def test_user_email_is_optional(client):
@@ -797,6 +1098,7 @@ def test_attachment_parse_can_be_started_manually(client):
 
     parse_response = client.post(f"/api/ledgers/{ledger['id']}/attachments/{attachment_id}/parse")
     assert parse_response.status_code == 200, parse_response.text
+    parse_response = complete_receipt_job(client, ledger["id"], parse_response)
     payload = parse_response.json()
     assert payload["attachment_id"] == attachment_id
     assert payload["status"] == "done"
@@ -874,6 +1176,7 @@ def test_receipt_recognizers_can_coexist_and_require_explicit_selection(client):
         "?provider_plugin_id=test-receipt-recognizer-b"
     )
     assert selected_response.status_code == 200, selected_response.text
+    selected_response = complete_receipt_job(client, ledger["id"], selected_response)
     assert selected_response.json()["status"] == "done"
     assert selected_response.json()["provider_plugin_id"] == "test-receipt-recognizer-b"
 
@@ -894,6 +1197,7 @@ def test_expense_draft_lifecycle_and_delete_cleans_attachment(client):
 
     parse_response = client.post(f"/api/ledgers/{ledger['id']}/attachments/{attachment['id']}/parse")
     assert parse_response.status_code == 200, parse_response.text
+    parse_response = complete_receipt_job(client, ledger["id"], parse_response)
     receipt_job = parse_response.json()
 
     create_draft_response = client.post(
@@ -1060,6 +1364,7 @@ def test_creating_expense_from_draft_removes_draft(client):
 
     parse_response = client.post(f"/api/ledgers/{ledger['id']}/attachments/{attachment['id']}/parse")
     assert parse_response.status_code == 200, parse_response.text
+    parse_response = complete_receipt_job(client, ledger["id"], parse_response)
     receipt_job = parse_response.json()
 
     draft_response = client.post(

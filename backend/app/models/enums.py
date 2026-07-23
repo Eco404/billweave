@@ -47,6 +47,21 @@ class ReceiptJobStatus(StrEnum):
     FAILED = "failed"
 
 
+class ModelGrantEffect(StrEnum):
+    ALLOW = "allow"
+    DENY = "deny"
+
+
+class ModelTestStatus(StrEnum):
+    PASSED = "passed"
+    FAILED = "failed"
+
+
+class ModelUsageStatus(StrEnum):
+    SUCCEEDED = "succeeded"
+    FAILED = "failed"
+
+
 class SettlementBatchStatus(StrEnum):
     DRAFT = "draft"
     CONFIRMED = "confirmed"

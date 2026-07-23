@@ -10,6 +10,7 @@ class Settings(BaseSettings):
 
     app_env: str = Field(default="development", alias="APP_ENV")
     secret_key: str = Field(default="change-me", alias="BILLWEAVE_SECRET_KEY")
+    encryption_key: str | None = Field(default=None, alias="BILLWEAVE_ENCRYPTION_KEY")
     database_url: str = Field(default="sqlite:///./data/billweave.db", alias="BILLWEAVE_DATABASE_URL")
     storage_dir: str = Field(default="./storage", alias="BILLWEAVE_STORAGE_DIR")
     plugins_dir: str = Field(default="./plugins", alias="BILLWEAVE_PLUGINS_DIR")
@@ -22,8 +23,15 @@ class Settings(BaseSettings):
     session_cleanup_poll_seconds: int = Field(default=3600, alias="BILLWEAVE_SESSION_CLEANUP_POLL_SECONDS")
     cors_origins: str = Field(default="http://localhost:5173,http://localhost:8000", alias="BILLWEAVE_CORS_ORIGINS")
     scheduler_enabled: bool = Field(default=True, alias="BILLWEAVE_SCHEDULER_ENABLED")
-    receipt_poll_seconds: int = Field(default=60, alias="BILLWEAVE_RECEIPT_POLL_SECONDS")
+    receipt_poll_seconds: int = Field(default=2, alias="BILLWEAVE_RECEIPT_POLL_SECONDS", ge=1, le=3600)
+    receipt_maintenance_poll_seconds: int = Field(
+        default=3600,
+        alias="BILLWEAVE_RECEIPT_MAINTENANCE_POLL_SECONDS",
+        ge=60,
+        le=604800,
+    )
     settlement_poll_seconds: int = Field(default=3600, alias="BILLWEAVE_SETTLEMENT_POLL_SECONDS")
+    model_daily_timezone: str = Field(default="UTC", alias="BILLWEAVE_MODEL_DAILY_TIMEZONE")
 
     @property
     def cors_origin_list(self) -> list[str]:

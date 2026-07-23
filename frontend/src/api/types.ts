@@ -8,6 +8,7 @@ export type SettlementBatchStatus = 'draft' | 'confirmed' | 'cancelled';
 export type ExpenseSourceType = 'manual' | 'receipt_assisted';
 export type ExpensePayerMode = 'single' | 'multi';
 export type PluginRuntimeState = 'disabled' | 'enabled' | 'error';
+export type ModelCapabilityState = 'unknown' | 'supported' | 'unsupported';
 
 export interface SetupStatus {
   initialized: boolean;
@@ -48,12 +49,18 @@ export interface InstalledPlugin {
   last_error: string | null;
   installed_at: string;
   updated_at: string;
+  has_system_config: boolean;
+  has_user_config: boolean;
+  has_webui: boolean;
+  uses_models: boolean;
 }
 
 export interface RuntimeCapabilityProvider {
   plugin_id: string;
   name: string;
   version: string;
+  uses_models: boolean;
+  has_user_config: boolean;
 }
 
 export interface RuntimeCapability {
@@ -63,6 +70,123 @@ export interface RuntimeCapability {
 
 export interface RuntimeCapabilities {
   capabilities: RuntimeCapability[];
+}
+
+export interface ModelProviderConnection {
+  id: number;
+  owner_user_id: number | null;
+  name: string;
+  adapter_type: string;
+  base_url: string;
+  has_api_key: boolean;
+  api_key_env_var: string | null;
+  custom_header_names: string[];
+  models_path: string;
+  chat_completions_path: string;
+  allow_private_network: boolean;
+  allow_insecure_http: boolean;
+  verify_tls: boolean;
+  is_enabled: boolean;
+  revision: number;
+  is_shared: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ModelProfile {
+  id: number;
+  connection_id: number;
+  name: string;
+  model_id: string;
+  capability_overrides: Record<string, ModelCapabilityState>;
+  fetched_capabilities: Record<string, ModelCapabilityState>;
+  effective_capabilities: Record<string, ModelCapabilityState>;
+  default_parameters: Record<string, unknown>;
+  extra_body: Record<string, unknown>;
+  input_price_per_million: string | null;
+  cached_input_price_per_million: string | null;
+  output_price_per_million: string | null;
+  max_concurrency: number;
+  requests_per_minute: number | null;
+  queue_timeout_seconds: number;
+  connect_timeout_seconds: number;
+  read_timeout_seconds: number;
+  connect_retries: number;
+  http_retries: number;
+  read_timeout_retries: number;
+  daily_operation_limit: number | null;
+  daily_request_limit: number | null;
+  daily_token_limit: number | null;
+  daily_cost_limit: string | null;
+  privacy_notice_enabled: boolean | null;
+  privacy_notice: string | null;
+  is_enabled: boolean;
+  revision: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ModelProviderBundle {
+  connection: ModelProviderConnection;
+  profiles: ModelProfile[];
+}
+
+export interface ModelPluginGrant {
+  id: number;
+  model_profile_id: number;
+  plugin_id: string;
+  permission_groups: PermissionGroup[];
+  allowed_user_ids: number[];
+  denied_user_ids: number[];
+  is_default: boolean;
+  daily_operation_limit: number | null;
+  daily_request_limit: number | null;
+  daily_token_limit: number | null;
+  daily_cost_limit: string | null;
+  per_user_daily_operation_limit: number | null;
+  per_user_daily_request_limit: number | null;
+  per_user_daily_token_limit: number | null;
+  per_user_daily_cost_limit: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface AvailableModelProfile {
+  id: number;
+  connection_name: string;
+  profile_name: string;
+  model_id: string;
+  is_shared: boolean;
+  is_default: boolean;
+  revision: number;
+  effective_capabilities: Record<string, ModelCapabilityState>;
+  target_host: string;
+  privacy_notice_enabled: boolean;
+  privacy_notice: string | null;
+  consent_required: boolean;
+  consented: boolean;
+}
+
+export interface ModelCatalog {
+  model_ids: string[];
+  raw_capabilities: Record<string, Record<string, ModelCapabilityState>>;
+}
+
+export interface ModelTestResult {
+  kind: 'connection' | 'capability' | 'vision' | 'tools' | 'json_schema';
+  status: 'passed' | 'failed';
+  message: string;
+  latency_ms: number | null;
+}
+
+export interface ReceiptMaintenanceSettings {
+  result_version_retention_count: number;
+  failed_job_retention_days: number;
+}
+
+export interface ReceiptMaintenanceCleanupResult {
+  removed_result_versions: number;
+  removed_failed_jobs: number;
 }
 
 export interface UserOption {
@@ -176,6 +300,8 @@ export interface AllocationSourceItem {
   kind: ParsedReceiptItemKind | string | null;
   raw_text: string | null;
   search_query: string | null;
+  inferred_name?: string | null;
+  parent_item_id?: string | null;
 }
 
 export interface CommonShare {
@@ -279,6 +405,8 @@ export interface ReceiptJob {
   parsed_result_json: Record<string, unknown> | null;
   error: MessageDescriptor | null;
   provider_plugin_id: string | null;
+  requested_by_user_id: number;
+  model_profile_id: number | null;
   created_at: string;
   updated_at: string;
   finished_at: string | null;
@@ -293,9 +421,13 @@ export interface ParsedReceiptItem {
   detail?: string | null;
   confidence?: number | null;
   search_query?: string | null;
+  inferred_name?: string | null;
+  parent_item_id?: string | null;
+  default_selected?: boolean;
 }
 
 export interface ParsedReceiptResult {
+  schema_version?: string;
   merchant_candidate: string | null;
   merchant_rule?: string | null;
   date_candidate: string | null;
@@ -303,7 +435,7 @@ export interface ParsedReceiptResult {
   currency_candidate?: string | null;
   items: ParsedReceiptItem[];
   ignored_lines?: string[];
-  warnings?: string[];
+  warnings?: Array<string | MessageDescriptor>;
 }
 
 export interface AttachmentUploadResponse {

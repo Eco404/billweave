@@ -1,11 +1,12 @@
-﻿import { ReloadOutlined, SearchOutlined } from '@ant-design/icons';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { ReloadOutlined, SearchOutlined } from '@ant-design/icons';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Alert, Button, Checkbox, Empty, Input, InputNumber, Modal, Select, Space, Tag, Typography, message } from 'antd';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { api } from '../api/client';
 import type {
   AllocationSourceItem,
+  AvailableModelProfile,
   Attachment,
   LedgerMember,
   ParsedReceiptItem,
@@ -25,6 +26,8 @@ import { useI18n } from '../i18n';
 interface EditableReceiptItem extends ParsedReceiptItem {
   amount: number | null;
 }
+
+class ConsentCancelledError extends Error {}
 
 interface ReceiptParseAssistantUpdate {
   directShares?: DraftDirectShare[];
@@ -91,6 +94,9 @@ function normalizeParsedResult(job: ReceiptJob | null): ParsedReceiptResult | nu
         detail: typeof item.detail === 'string' ? item.detail : null,
         confidence: typeof item.confidence === 'number' ? item.confidence : null,
         search_query: typeof item.search_query === 'string' ? item.search_query : null,
+        inferred_name: typeof item.inferred_name === 'string' ? item.inferred_name : null,
+        parent_item_id: typeof item.parent_item_id === 'string' ? item.parent_item_id : null,
+        default_selected: item.default_selected !== false,
       });
       return accumulator;
     }, []);
@@ -107,7 +113,8 @@ function normalizeParsedResult(job: ReceiptJob | null): ParsedReceiptResult | nu
       ? record.ignored_lines.filter((line): line is string => typeof line === 'string')
       : [],
     warnings: Array.isArray(record.warnings)
-      ? record.warnings.filter((line): line is string => typeof line === 'string')
+      ? record.warnings.filter((line): line is string | { code: string; params?: Record<string, string | number | boolean | null> } =>
+          typeof line === 'string' || Boolean(line && typeof line === 'object' && typeof (line as { code?: unknown }).code === 'string'))
       : [],
   };
 }
@@ -127,6 +134,8 @@ function toSourceItems(items: EditableReceiptItem[]): AllocationSourceItem[] {
     kind: item.kind ?? null,
     raw_text: item.raw_text ?? null,
     search_query: item.search_query ?? null,
+    inferred_name: item.inferred_name ?? null,
+    parent_item_id: item.parent_item_id ?? null,
   }));
 }
 
@@ -189,7 +198,10 @@ export function ReceiptParseAssistantContent({
   const [commonParticipantIds, setCommonParticipantIds] = useState<number[]>([]);
   const [commonWeights, setCommonWeights] = useState<Array<{ member_id: number; weight?: number | null }>>([]);
   const [selectedProviderId, setSelectedProviderId] = useState<string | undefined>(undefined);
+  const [selectedModelProfileId, setSelectedModelProfileId] = useState<number | undefined>(undefined);
+  const [activeJobId, setActiveJobId] = useState<number | null>(null);
   const autoParseKeyRef = useRef<string | null>(null);
+  const notifiedJobIdRef = useRef<number | null>(null);
   const allMemberIds = members.map((member) => member.id);
   const capabilitiesQuery = useRuntimeCapabilities(open);
   const recognizerProviders = useMemo(
@@ -197,6 +209,14 @@ export function ReceiptParseAssistantContent({
     [capabilitiesQuery.data],
   );
   const recognizerAvailable = recognizerProviders.length > 0;
+  const selectedProvider = recognizerProviders.find((provider) => provider.plugin_id === selectedProviderId);
+  const availableModelsQuery = useQuery({
+    queryKey: ['available-model-profiles', selectedProviderId],
+    queryFn: () => api.get<AvailableModelProfile[]>(`/model-providers/available/${selectedProviderId}`),
+    enabled: open && Boolean(selectedProviderId && selectedProvider?.uses_models),
+  });
+  const requiresModel = Boolean(selectedProvider?.uses_models);
+  const selectedModelProfile = availableModelsQuery.data?.find((profile) => profile.id === selectedModelProfileId);
 
   const memberNameMap = useMemo(() => new Map(members.map((member) => [member.id, member.name])), [members]);
   const assignedItems = useMemo(
@@ -217,7 +237,46 @@ export function ReceiptParseAssistantContent({
             : t('ui.receipt.recognizer_unavailable'),
         );
       }
+      if (requiresModel && !selectedModelProfileId) {
+        throw new Error(t('ui.receipt.model_required'));
+      }
+      if (requiresModel && selectedModelProfile?.consent_required && !selectedModelProfile.consented) {
+        const accepted = await new Promise<boolean>((resolve) => {
+          Modal.confirm({
+            title: t('ui.model.external_data_consent_title'),
+            content: (
+              <div className="stack-tight">
+                <Typography.Text>
+                  {t('ui.model.external_data_consent_description', {
+                    provider: selectedModelProfile.connection_name,
+                    model: selectedModelProfile.profile_name,
+                    host: selectedModelProfile.target_host,
+                  })}
+                </Typography.Text>
+                {selectedModelProfile.privacy_notice ? (
+                  <Typography.Text type="secondary">{selectedModelProfile.privacy_notice}</Typography.Text>
+                ) : null}
+              </div>
+            ),
+            okText: t('ui.model.external_data_consent_accept'),
+            cancelText: t('ui.common.cancel'),
+            onOk: () => resolve(true),
+            onCancel: () => resolve(false),
+          });
+        });
+        if (!accepted) {
+          throw new ConsentCancelledError();
+        }
+        await api.post<AvailableModelProfile>(
+          `/model-providers/available/${selectedProviderId}/consent`,
+          { model_profile_id: selectedModelProfileId },
+        );
+        await availableModelsQuery.refetch();
+      }
       const params = new URLSearchParams({ provider_plugin_id: selectedProviderId });
+      if (selectedModelProfileId) {
+        params.set('model_profile_id', String(selectedModelProfileId));
+      }
       if (force) {
         params.set('force', 'true');
       }
@@ -225,17 +284,51 @@ export function ReceiptParseAssistantContent({
     },
     onSuccess: async (job) => {
       await queryClient.invalidateQueries({ queryKey: ['receipt-jobs', ledgerId] });
+      onUpdate({ receiptJob: job });
       if (job.status === 'done') {
-        onUpdate({ receiptJob: job });
+        notifiedJobIdRef.current = job.id;
         message.success(t('ui.receipt.parse_success'));
         return;
       }
-      message.error(translateMessage(job.error, 'ui.receipt.parse_failed'));
+      if (job.status === 'failed') {
+        notifiedJobIdRef.current = job.id;
+        message.error(translateMessage(job.error, 'ui.receipt.parse_failed'));
+        return;
+      }
+      setActiveJobId(job.id);
     },
     onError: (error) => {
+      if (error instanceof ConsentCancelledError) {
+        return;
+      }
       message.error(error instanceof Error ? error.message : t('ui.receipt.parse_failed'));
     },
   });
+
+  const activeJobQuery = useQuery({
+    queryKey: ['receipt-job', ledgerId, activeJobId],
+    queryFn: () => api.get<ReceiptJob>(`/ledgers/${ledgerId}/receipt-jobs/${activeJobId}`),
+    enabled: open && activeJobId != null,
+    refetchInterval: (query) => {
+      const status = query.state.data?.status;
+      return status === 'queued' || status === 'processing' || status == null ? 1000 : false;
+    },
+  });
+
+  useEffect(() => {
+    const job = activeJobQuery.data;
+    if (!job || (job.status !== 'done' && job.status !== 'failed') || notifiedJobIdRef.current === job.id) {
+      return;
+    }
+    notifiedJobIdRef.current = job.id;
+    onUpdate({ receiptJob: job });
+    void queryClient.invalidateQueries({ queryKey: ['receipt-jobs', ledgerId] });
+    if (job.status === 'done') {
+      message.success(t('ui.receipt.parse_success'));
+    } else {
+      message.error(translateMessage(job.error, 'ui.receipt.parse_failed'));
+    }
+  }, [activeJobQuery.data, ledgerId, onUpdate, queryClient, t, translateMessage]);
 
   const saveParsedResultMutation = useMutation({
     mutationFn: async (payload: { jobId: number; parsedResultJson: ParsedReceiptResult }) =>
@@ -251,11 +344,7 @@ export function ReceiptParseAssistantContent({
     },
   });
 
-  const savedParsedResult = useMemo(() => normalizeParsedResult(receiptJob), [receiptJob]);
-  const shouldSuppressSavedFailedJob =
-    open && attachment != null && receiptJob?.status === 'failed' && !(savedParsedResult?.items?.length ?? 0);
-  const effectiveJob =
-    parseMutation.isPending || shouldSuppressSavedFailedJob ? parseMutation.data ?? null : parseMutation.data ?? receiptJob;
+  const effectiveJob = activeJobQuery.data ?? parseMutation.data ?? receiptJob;
   const parsedResult = useMemo(() => normalizeParsedResult(effectiveJob), [effectiveJob]);
   const editableItemsTotalCents = useMemo(() => getItemsTotalCents(editableItems), [editableItems]);
   const displayWarnings = parsedResult?.warnings ?? [];
@@ -282,8 +371,28 @@ export function ReceiptParseAssistantContent({
   }, [open, receiptJob?.provider_plugin_id, recognizerProviders]);
 
   useEffect(() => {
+    if (!requiresModel) {
+      setSelectedModelProfileId(undefined);
+      return;
+    }
+    const models = availableModelsQuery.data ?? [];
+    setSelectedModelProfileId((current) => {
+      if (current && models.some((profile) => profile.id === current)) {
+        return current;
+      }
+      if (receiptJob?.model_profile_id && models.some((profile) => profile.id === receiptJob.model_profile_id)) {
+        return receiptJob.model_profile_id;
+      }
+      const defaultProfile = models.find((profile) => profile.is_default);
+      return defaultProfile?.id ?? (models.length === 1 ? models[0].id : undefined);
+    });
+  }, [availableModelsQuery.data, receiptJob?.model_profile_id, requiresModel]);
+
+  useEffect(() => {
     if (!open) {
       setSelectedIds([]);
+      setActiveJobId(null);
+      notifiedJobIdRef.current = null;
       autoParseKeyRef.current = null;
       return;
     }
@@ -291,7 +400,7 @@ export function ReceiptParseAssistantContent({
   }, [open, parsedResult]);
 
   useEffect(() => {
-    if (!open || !attachment || capabilitiesQuery.isLoading || !selectedProviderId) {
+    if (!open || !attachment || capabilitiesQuery.isLoading || !selectedProviderId || (requiresModel && !selectedModelProfileId)) {
       return;
     }
     const autoParseKey = `${attachment.id}:${selectedProviderId}`;
@@ -307,7 +416,7 @@ export function ReceiptParseAssistantContent({
     }
     autoParseKeyRef.current = autoParseKey;
     parseMutation.mutate({});
-  }, [attachment, capabilitiesQuery.isLoading, open, parseMutation, parsedResult?.items?.length, selectedProviderId]);
+  }, [attachment, capabilitiesQuery.isLoading, open, parseMutation, parsedResult?.items?.length, requiresModel, selectedModelProfileId, selectedProviderId]);
 
   useEffect(() => {
     setSelectedIds((current) => current.filter((itemId) => !assignedItemIds.has(itemId)));
@@ -512,17 +621,19 @@ export function ReceiptParseAssistantContent({
           <Checkbox
             checked={selectedIds.includes(item.item_id)}
             onChange={(event) => {
-              setSelectedIds((current) =>
-                event.target.checked ? [...current, item.item_id] : current.filter((value) => value !== item.item_id),
-              );
+              const linkedChildIds = availableItems
+                .filter((candidate) => candidate.parent_item_id === item.item_id && candidate.default_selected !== false)
+                .map((candidate) => candidate.item_id);
+              setSelectedIds((current) => {
+                const affectedIds = [item.item_id, ...linkedChildIds];
+                if (!event.target.checked) {
+                  return current.filter((value) => !affectedIds.includes(value));
+                }
+                return [...new Set([...current, ...affectedIds])];
+              });
             }}
           />
           <Tag>{item.kind}</Tag>
-          {typeof item.confidence === 'number' ? (
-            <Typography.Text type="secondary">
-              {t('ui.receipt.confidence', { value: Math.round(item.confidence * 100) })}
-            </Typography.Text>
-          ) : null}
         </div>
         <Button
           type="text"
@@ -539,11 +650,14 @@ export function ReceiptParseAssistantContent({
         </Button>
       </div>
       <div className="receipt-parse-assistant__item-grid">
-        <Input
-          value={item.name}
-          onChange={(event) => handleItemChange(item.item_id, { name: event.target.value })}
-          placeholder={t('ui.receipt.item_name_placeholder')}
-        />
+        <div className="receipt-parse-assistant__item-name-field">
+          <Input
+            value={item.name}
+            onChange={(event) => handleItemChange(item.item_id, { name: event.target.value })}
+            placeholder={t('ui.receipt.item_name_placeholder')}
+          />
+          {item.inferred_name ? <Typography.Text type="secondary" className="receipt-parse-assistant__inferred-name">{item.inferred_name}</Typography.Text> : null}
+        </div>
         <InputNumber
           value={item.amount}
           step={0.01}
@@ -604,10 +718,24 @@ export function ReceiptParseAssistantContent({
                   style={{ minWidth: 220 }}
                 />
               ) : null}
+              {requiresModel ? (
+                <Select
+                  aria-label={t('ui.receipt.model_label')}
+                  placeholder={t('ui.receipt.model_select')}
+                  value={selectedModelProfileId}
+                  loading={availableModelsQuery.isLoading}
+                  onChange={setSelectedModelProfileId}
+                  options={(availableModelsQuery.data ?? []).map((profile) => ({
+                    value: profile.id,
+                    label: `${profile.connection_name} · ${profile.profile_name}`,
+                  }))}
+                  style={{ minWidth: 220 }}
+                />
+              ) : null}
               <Button
                 icon={<ReloadOutlined />}
-                loading={parseMutation.isPending}
-                disabled={capabilitiesQuery.isLoading || !selectedProviderId}
+                loading={parseMutation.isPending || effectiveJob?.status === 'queued' || effectiveJob?.status === 'processing'}
+                disabled={capabilitiesQuery.isLoading || !selectedProviderId || (requiresModel && !selectedModelProfileId) || effectiveJob?.status === 'queued' || effectiveJob?.status === 'processing'}
                 onClick={() => parseMutation.mutate({ force: true })}
               >
                 {t('ui.receipt.rerun')}
@@ -635,7 +763,7 @@ export function ReceiptParseAssistantContent({
             <Alert type="error" message={translateMessage(effectiveJob.error, 'ui.receipt.parse_failed')} />
           ) : null}
 
-          {parseMutation.isPending && !parsedResult?.items?.length ? (
+          {(parseMutation.isPending || effectiveJob?.status === 'queued' || effectiveJob?.status === 'processing') && !parsedResult?.items?.length ? (
             <Alert type="info" message={t('ui.receipt.parsing')} />
           ) : null}
 

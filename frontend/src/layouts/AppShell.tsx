@@ -1,9 +1,11 @@
-import { ControlOutlined, LogoutOutlined, SettingOutlined, TeamOutlined, UserOutlined, WalletOutlined } from '@ant-design/icons';
+import { ApiOutlined, AppstoreOutlined, ControlOutlined, LogoutOutlined, SettingOutlined, TeamOutlined, UserOutlined, WalletOutlined } from '@ant-design/icons';
+import { useQuery } from '@tanstack/react-query';
 import { Button, Layout, Menu, Typography } from 'antd';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 
 import { useI18n } from '../i18n';
-import type { CurrentUser } from '../api/types';
+import { api } from '../api/client';
+import type { CurrentUser, InstalledPlugin } from '../api/types';
 
 const { Header, Content, Sider } = Layout;
 
@@ -19,10 +21,17 @@ export function AppShell({ user, onLogout }: AppShellProps) {
 
   const canManageUsers = user.permission_group === 'superadmin' || user.permission_group === 'admin';
   const canManagePermissionGroups = user.permission_group === 'superadmin';
+  const pluginsQuery = useQuery({
+    queryKey: ['system-plugins'],
+    queryFn: () => api.get<InstalledPlugin[]>('/system/plugins'),
+    enabled: canManagePermissionGroups,
+  });
+  const webuiPlugins = (pluginsQuery.data ?? []).filter((plugin) => plugin.has_webui);
 
   const menuItems = [
     { key: '/ledgers', icon: <WalletOutlined />, label: <Link to="/ledgers">{t('ui.shell.ledgers')}</Link> },
     { key: '/settings', icon: <SettingOutlined />, label: <Link to="/settings">{t('ui.shell.settings')}</Link> },
+    { key: '/models', icon: <ApiOutlined />, label: <Link to="/models">{t('ui.shell.models')}</Link> },
     ...(canManageUsers ? [{ key: '/users', icon: <UserOutlined />, label: <Link to="/users">{t('ui.shell.users')}</Link> }] : []),
     ...(canManagePermissionGroups
       ? [{ key: '/groups', icon: <TeamOutlined />, label: <Link to="/groups">{t('ui.shell.groups')}</Link> }]
@@ -30,6 +39,11 @@ export function AppShell({ user, onLogout }: AppShellProps) {
     ...(canManagePermissionGroups
       ? [{ key: '/system', icon: <ControlOutlined />, label: <Link to="/system">{t('ui.shell.system')}</Link> }]
       : []),
+    ...webuiPlugins.map((plugin) => ({
+      key: `/system/plugins/${plugin.plugin_id}`,
+      icon: <AppstoreOutlined />,
+      label: <Link to={`/system/plugins/${plugin.plugin_id}`}>{plugin.name}</Link>,
+    })),
   ];
 
   const selectedKey = menuItems.find((item) => location.pathname.startsWith(item.key))?.key ?? '/ledgers';

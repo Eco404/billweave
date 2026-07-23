@@ -13,7 +13,9 @@ from backend.app.core.database import SessionLocal
 from backend.app.models.plugin import InstalledPlugin
 from backend.app.plugins.capability_registry import validate_capability_provider
 from backend.app.plugins.contracts import BillWeavePlugin, CapabilityProvider, PluginContext
+from backend.app.plugins.configuration import HostPluginConfigurationStore, clear_ephemeral_configuration
 from backend.app.plugins.loader import LoadedPlugin, PluginLoadError, load_plugin, unload_plugin
+from backend.app.plugins.model_gateway import HostPluginModelGateway
 
 
 logger = logging.getLogger(__name__)
@@ -151,8 +153,14 @@ class PluginManager:
             data_dir=data_dir,
             config_dir=config_dir,
             logger=logging.getLogger(f"billweave.plugin.{plugin.plugin_id}"),
+            models=HostPluginModelGateway(plugin.plugin_id),
+            configuration=HostPluginConfigurationStore(config_dir),
         )
-        loaded = load_plugin(plugin_root, plugin.entrypoint)
+        loaded = load_plugin(
+            plugin_root,
+            plugin.entrypoint,
+            extra_search_paths=_plugin_environment_paths(data_dir),
+        )
         try:
             validate_capability_provider(context.capabilities, loaded.instance)
             loaded.instance.on_load(context)
@@ -181,6 +189,7 @@ class PluginManager:
         except Exception as exc:
             errors.append(f"on_unload: {self._format_error(exc)}")
         unload_plugin(runtime.loaded_plugin)
+        clear_ephemeral_configuration(runtime.context.config_dir)
         return "; ".join(errors) or None
 
     @staticmethod
@@ -191,6 +200,17 @@ class PluginManager:
 
 
 plugin_manager = PluginManager()
+
+
+def _plugin_environment_paths(data_dir) -> tuple:
+    environment_root = data_dir / "runtime_env"
+    if not environment_root.exists():
+        return ()
+    candidates = sorted((environment_root / "lib").glob("python*/site-packages"))
+    windows_site = environment_root / "Lib" / "site-packages"
+    if windows_site.is_dir():
+        candidates.append(windows_site)
+    return tuple(path for path in candidates if path.is_dir())
 
 
 def initialize_plugins() -> None:

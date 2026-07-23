@@ -14,7 +14,9 @@ import { MobileLedgerFormPage } from '../pages/MobileLedgerFormPage';
 import { MobileLedgersPage } from '../pages/MobileLedgersPage';
 import { MobileLedgerViewPage } from '../pages/MobileLedgerViewPage';
 import { MobileMemberFormPage } from '../pages/MobileMemberFormPage';
+import { MobileModelProvidersPage } from '../pages/MobileModelProvidersPage';
 import { MobileParsedReceiptViewPage } from '../pages/MobileParsedReceiptViewPage';
+import { MobilePluginWebUIPage } from '../pages/MobilePluginWebUIPage';
 import { MobileRelatedExpensesPage } from '../pages/MobileRelatedExpensesPage';
 import { MobileReceiptParsePage } from '../pages/MobileReceiptParsePage';
 import { MobileSettlementBatchDetailPage } from '../pages/MobileSettlementBatchDetailPage';
@@ -37,6 +39,7 @@ export function MobileShellRoutes({ location, user }: MobileShellRoutesProps) {
       <Route path="/mobile" element={<Navigate to="/mobile/ledgers" replace />} />
       <Route path="ledgers" element={<MobileLedgersPage user={user} />} />
       <Route path="settings" element={<MobileAccountSettingsPage user={user} />} />
+      <Route path="models" element={<MobileModelProvidersPage />} />
       <Route path="ledgers/new" element={<MobileLedgerFormPage currentUserId={user.id} />} />
       <Route path="ledgers/:ledgerId" element={<MobileLedgerViewPage />} />
       <Route path="ledgers/:ledgerId/edit" element={<MobileLedgerFormPage currentUserId={user.id} mode="settings" />} />
@@ -58,6 +61,7 @@ export function MobileShellRoutes({ location, user }: MobileShellRoutesProps) {
       <Route path="users/:userId/edit" element={<MobileUserFormPage user={user} />} />
       <Route path="groups" element={<MobileGroupsPage user={user} />} />
       <Route path="system" element={<MobileSystemSettingsPage user={user} />} />
+      <Route path="system/plugins/:pluginId" element={<MobilePluginWebUIPage />} />
       <Route path="*" element={<Result status="404" title={t('ui.app.not_found')} />} />
     </Routes>
   );

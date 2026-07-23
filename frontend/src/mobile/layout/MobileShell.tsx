@@ -1,11 +1,13 @@
-import { ControlOutlined, LogoutOutlined, SettingOutlined, TeamOutlined, UserOutlined, WalletOutlined } from '@ant-design/icons';
+import { ApiOutlined, AppstoreOutlined, ControlOutlined, LogoutOutlined, SettingOutlined, TeamOutlined, UserOutlined, WalletOutlined } from '@ant-design/icons';
+import { useQuery } from '@tanstack/react-query';
 import { Button, Drawer, Typography } from 'antd';
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { Location } from 'react-router-dom';
 import { Link, useLocation, useNavigationType } from 'react-router-dom';
 
 import { useI18n } from '../../i18n';
-import type { CurrentUser } from '../../api/types';
+import { api } from '../../api/client';
+import type { CurrentUser, InstalledPlugin } from '../../api/types';
 import { consumePendingNavigationDirection, useMobileNavigate } from '../navigation';
 import { MobileShellRoutes } from './MobileShellRoutes';
 
@@ -125,11 +127,18 @@ export function MobileShell({ user, onLogout }: MobileShellProps) {
 
   const canManageUsers = user.permission_group === 'superadmin' || user.permission_group === 'admin';
   const canManagePermissionGroups = user.permission_group === 'superadmin';
+  const pluginsQuery = useQuery({
+    queryKey: ['system-plugins'],
+    queryFn: () => api.get<InstalledPlugin[]>('/system/plugins'),
+    enabled: canManagePermissionGroups,
+  });
+  const webuiPlugins = (pluginsQuery.data ?? []).filter((plugin) => plugin.has_webui);
 
   const menuItems = useMemo(
     () => [
       { key: '/mobile/ledgers', icon: <WalletOutlined />, label: t('ui.shell.ledgers'), to: '/mobile/ledgers' },
       { key: '/mobile/settings', icon: <SettingOutlined />, label: t('ui.shell.settings'), to: '/mobile/settings' },
+      { key: '/mobile/models', icon: <ApiOutlined />, label: t('ui.shell.models'), to: '/mobile/models' },
       ...(currentLedgerId
         ? [
             {
@@ -155,8 +164,14 @@ export function MobileShell({ user, onLogout }: MobileShellProps) {
       ...(canManagePermissionGroups
         ? [{ key: '/mobile/system', icon: <ControlOutlined />, label: t('ui.shell.system'), to: '/mobile/system' }]
         : []),
+      ...webuiPlugins.map((plugin) => ({
+        key: `/mobile/system/plugins/${plugin.plugin_id}`,
+        icon: <AppstoreOutlined />,
+        label: plugin.name,
+        to: `/mobile/system/plugins/${plugin.plugin_id}`,
+      })),
     ],
-    [canManagePermissionGroups, canManageUsers, currentLedgerId, t],
+    [canManagePermissionGroups, canManageUsers, currentLedgerId, t, webuiPlugins],
   );
 
   return (

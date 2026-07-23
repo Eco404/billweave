@@ -11,6 +11,7 @@ from backend.app.models.enums import LocaleCode, PermissionGroup
 
 if TYPE_CHECKING:
     from backend.app.models.ledger import LedgerUserAccess, LedgerUserPreference
+    from backend.app.models.model_provider import ModelProviderConnection, ModelUserPluginPreference
 
 
 class User(Base):
@@ -38,6 +39,14 @@ class User(Base):
     sessions: Mapped[list[UserSession]] = relationship(back_populates="user", cascade="all, delete-orphan")
     ledger_accesses: Mapped[list["LedgerUserAccess"]] = relationship(back_populates="user")
     ledger_preferences: Mapped[list["LedgerUserPreference"]] = relationship(back_populates="user")
+    model_provider_connections: Mapped[list["ModelProviderConnection"]] = relationship(
+        back_populates="owner_user",
+        foreign_keys="ModelProviderConnection.owner_user_id",
+    )
+    model_plugin_preferences: Mapped[list["ModelUserPluginPreference"]] = relationship(
+        back_populates="user",
+        cascade="all, delete-orphan",
+    )
 
 
 class UserSession(Base):

@@ -18,6 +18,8 @@ class AllocationSourceItemInput(APIModel):
     kind: str | None = None
     raw_text: str | None = None
     search_query: str | None = None
+    inferred_name: str | None = None
+    parent_item_id: str | None = None
 
 
 class CommonShareParticipantInput(APIModel):

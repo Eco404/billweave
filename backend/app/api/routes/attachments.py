@@ -40,6 +40,7 @@ def parse_attachment_route(
     db: DBSession,
     current_user: CurrentUser,
     provider_plugin_id: str | None = Query(default=None, max_length=64),
+    model_profile_id: int | None = Query(default=None, gt=0),
     force: bool = Query(default=False),
 ) -> ReceiptJobRead:
     actual_role = require_ledger_role(db, current_user, ledger_id, AccessRole.EDITOR)
@@ -51,6 +52,8 @@ def parse_attachment_route(
             ledger_id,
             attachment_id,
             provider_plugin_id=provider_plugin_id,
+            requested_by_user_id=current_user.id,
+            model_profile_id=model_profile_id,
             force=force,
         )
     )

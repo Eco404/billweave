@@ -369,6 +369,35 @@ body::before {
   border: 0;
 }
 
+.mobile-page .model-provider-card.ant-card,
+.mobile-page .mobile-stack > .ant-card {
+  border: 0;
+  border-radius: var(--mobile-card-radius);
+  background: var(--mobile-surface);
+  box-shadow:
+    0 0 0 1px var(--mobile-card-border),
+    var(--mobile-shadow);
+  overflow: hidden;
+}
+
+.mobile-page .model-provider-card .ant-card-head {
+  min-height: auto;
+  padding: 16px 18px 0;
+  border-bottom: 0;
+}
+
+.mobile-page .model-provider-card .ant-card-body {
+  padding: 14px 18px 18px;
+}
+
+.mobile-page .model-provider-card .ant-card-extra {
+  margin-inline-start: 8px;
+}
+
+.mobile-page .model-provider-card .model-profile-row {
+  padding: 14px 0;
+}
+
 .mobile-card-title {
   font-size: 16px;
   font-weight: 700;

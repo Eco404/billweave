@@ -1,9 +1,12 @@
 from __future__ import annotations
 
 import json
+import hashlib
 import os
 import shutil
 import stat
+import subprocess
+import sys
 import tempfile
 import uuid
 import zipfile
@@ -12,6 +15,8 @@ from pathlib import Path, PurePosixPath
 
 from fastapi import UploadFile, status
 from pydantic import ValidationError
+from jsonschema import Draft202012Validator
+from jsonschema.exceptions import SchemaError, ValidationError as JSONSchemaValidationError
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -22,8 +27,14 @@ from backend.app.models.plugin import InstalledPlugin
 from backend.app.plugins.loader import PluginLoadError, validate_entrypoint_source
 from backend.app.plugins.manager import PluginLifecycleError, plugin_manager
 from backend.app.plugins.manifest import PluginManifest
+from backend.app.plugins.configuration import (
+    clear_ephemeral_configuration,
+    get_ephemeral_configuration,
+    set_ephemeral_configuration,
+)
 from backend.app.schemas.plugin import (
     InstalledPluginRead,
+    PluginConfigurationRead,
     RuntimeCapabilitiesRead,
     RuntimeCapabilityProviderRead,
     RuntimeCapabilityRead,
@@ -42,9 +53,9 @@ def list_plugins(db: Session) -> list[InstalledPluginRead]:
 def list_runtime_capabilities(db: Session) -> RuntimeCapabilitiesRead:
     runtime_capabilities = plugin_manager.get_runtime_capabilities()
     plugin_ids = {provider.plugin_id for providers in runtime_capabilities.values() for provider in providers}
-    names = (
+    plugin_records = (
         {
-            record.plugin_id: record.name
+            record.plugin_id: record
             for record in db.scalars(select(InstalledPlugin).where(InstalledPlugin.plugin_id.in_(plugin_ids))).all()
         }
         if plugin_ids
@@ -57,8 +68,16 @@ def list_runtime_capabilities(db: Session) -> RuntimeCapabilitiesRead:
                 providers=[
                     RuntimeCapabilityProviderRead(
                         plugin_id=provider.plugin_id,
-                        name=names.get(provider.plugin_id, provider.plugin_id),
+                        name=(plugin_records.get(provider.plugin_id).name if plugin_records.get(provider.plugin_id) else provider.plugin_id),
                         version=provider.plugin_version,
+                        uses_models=bool(
+                            plugin_records.get(provider.plugin_id)
+                            and plugin_records[provider.plugin_id].manifest_json.get("uses_models")
+                        ),
+                        has_user_config=bool(
+                            plugin_records.get(provider.plugin_id)
+                            and plugin_records[provider.plugin_id].manifest_json.get("user_config_schema")
+                        ),
                     )
                     for provider in providers
                 ],
@@ -91,7 +110,13 @@ async def install_plugin(db: Session, upload: UploadFile) -> InstalledPluginRead
             raise_app_error(status.HTTP_409_CONFLICT, "error.plugin.already_installed", plugin_id=manifest.id)
 
         validate_entrypoint_source(extracted_path, manifest.entrypoint)
+        _validate_manifest_resources(extracted_path, manifest)
         os.replace(extracted_path, destination)
+        try:
+            _prepare_plugin_environment(manifest, destination)
+        except Exception:
+            shutil.rmtree(destination, ignore_errors=True)
+            raise
         now = datetime.now(UTC)
         record = InstalledPlugin(
             plugin_id=manifest.id,
@@ -133,6 +158,58 @@ async def install_plugin(db: Session, upload: UploadFile) -> InstalledPluginRead
         await upload.close()
 
 
+def _validate_manifest_resources(plugin_root: Path, manifest: PluginManifest) -> None:
+    expected_suffixes = {
+        "requirements": ".txt",
+        "config_schema": ".json",
+        "user_config_schema": ".json",
+        "webui": ".html",
+    }
+    for field_name, suffix in expected_suffixes.items():
+        relative_path = getattr(manifest, field_name)
+        if relative_path is None:
+            continue
+        path = plugin_root / relative_path
+        if not path.is_file() or path.suffix.lower() != suffix:
+            raise PluginLoadError(f"Manifest resource {field_name!r} is missing or has the wrong file type.")
+        if path.stat().st_size > MAX_MANIFEST_BYTES * (4 if field_name == "webui" else 1):
+            raise PluginLoadError(f"Manifest resource {field_name!r} is too large.")
+        if field_name.endswith("schema"):
+            payload = json.loads(path.read_text(encoding="utf-8"))
+            if not isinstance(payload, dict) or payload.get("type", "object") != "object":
+                raise PluginLoadError(f"Manifest resource {field_name!r} must contain an object JSON Schema.")
+
+
+def _prepare_plugin_environment(manifest: PluginManifest, plugin_root: Path) -> None:
+    if manifest.requirements is None:
+        return
+    settings = get_settings()
+    environment_root = settings.plugin_data_path / manifest.id / "runtime_env"
+    marker_path = environment_root / ".billweave-requirements"
+    requirements_path = plugin_root / manifest.requirements
+    requirements_fingerprint = hashlib.sha256(requirements_path.read_bytes()).hexdigest()
+    if marker_path.exists() and marker_path.read_text(encoding="utf-8").strip() == requirements_fingerprint:
+        return
+    environment_root.parent.mkdir(parents=True, exist_ok=True)
+    if not environment_root.exists():
+        subprocess.run(
+            [sys.executable, "-m", "venv", "--system-site-packages", str(environment_root)],
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+    python_path = environment_root / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+    result = subprocess.run(
+        [str(python_path), "-m", "pip", "install", "--disable-pip-version-check", "-r", str(requirements_path)],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    if result.returncode != 0:
+        raise PluginLoadError(f"Failed to install plugin dependencies: {result.stderr[-2000:]}")
+    marker_path.write_text(requirements_fingerprint + "\n", encoding="utf-8")
+
+
 def enable_plugin(db: Session, plugin_id: str) -> InstalledPluginRead:
     record = _get_plugin(db, plugin_id)
     try:
@@ -154,6 +231,7 @@ def uninstall_plugin(db: Session, plugin_id: str, purge_data: bool = False) -> N
     settings = get_settings()
     record = _get_plugin(db, plugin_id)
     plugin_manager.unload_for_uninstall(plugin_id)
+    clear_ephemeral_configuration(settings.plugin_config_path / plugin_id)
     source = settings.plugins_path / plugin_id
     trash = settings.plugins_path / f".plugin-uninstall-{plugin_id}-{uuid.uuid4().hex}"
     moved = False
@@ -198,7 +276,119 @@ def serialize_plugin(record: InstalledPlugin) -> InstalledPluginRead:
         last_error=record.last_error,
         installed_at=record.installed_at,
         updated_at=record.updated_at,
+        has_system_config=bool(record.manifest_json.get("config_schema")),
+        has_user_config=bool(record.manifest_json.get("user_config_schema")),
+        has_webui=bool(record.manifest_json.get("webui")),
+        uses_models=bool(record.manifest_json.get("uses_models")),
     )
+
+
+def get_plugin_configuration(
+    db: Session,
+    plugin_id: str,
+    *,
+    scope: str,
+    user_id: int | None = None,
+) -> PluginConfigurationRead:
+    record = _get_plugin(db, plugin_id)
+    schema_field = "config_schema" if scope == "system" else "user_config_schema"
+    schema = _read_manifest_json_resource(record, schema_field)
+    path = _configuration_path(plugin_id, scope=scope, user_id=user_id)
+    values = {**_read_configuration_values(plugin_id, scope=scope, user_id=user_id), **get_ephemeral_configuration(path)}
+    return PluginConfigurationRead(
+        plugin_id=plugin_id,
+        scope=scope,
+        schema=schema,
+        values=_apply_schema_defaults(schema, values),
+    )
+
+
+def update_plugin_configuration(
+    db: Session,
+    plugin_id: str,
+    values: dict,
+    *,
+    scope: str,
+    user_id: int | None = None,
+) -> PluginConfigurationRead:
+    record = _get_plugin(db, plugin_id)
+    schema_field = "config_schema" if scope == "system" else "user_config_schema"
+    schema = _read_manifest_json_resource(record, schema_field)
+    try:
+        Draft202012Validator.check_schema(schema)
+        Draft202012Validator(schema).validate(values)
+    except (SchemaError, JSONSchemaValidationError) as exc:
+        raise_app_error(status.HTTP_422_UNPROCESSABLE_ENTITY, "error.plugin.config_invalid", reason=exc.message)
+    path = _configuration_path(plugin_id, scope=scope, user_id=user_id)
+    properties = schema.get("properties") if isinstance(schema.get("properties"), dict) else {}
+    ephemeral_names = {
+        name for name, definition in properties.items()
+        if isinstance(definition, dict) and definition.get("x-ephemeral") is True
+    }
+    persistent_values = {name: value for name, value in values.items() if name not in ephemeral_names}
+    ephemeral_values = {name: value for name, value in values.items() if name in ephemeral_names}
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary_path = path.with_suffix(f"{path.suffix}.{uuid.uuid4().hex}.tmp")
+    temporary_path.write_text(json.dumps(persistent_values, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    os.replace(temporary_path, path)
+    set_ephemeral_configuration(path, ephemeral_values)
+    return PluginConfigurationRead(plugin_id=plugin_id, scope=scope, schema=schema, values=values)
+
+
+def get_plugin_webui_path(db: Session, plugin_id: str) -> Path:
+    record = _get_plugin(db, plugin_id)
+    relative_path = record.manifest_json.get("webui")
+    if not isinstance(relative_path, str):
+        raise_app_error(status.HTTP_404_NOT_FOUND, "error.plugin.webui_not_found")
+    path = get_settings().plugins_path / plugin_id / relative_path
+    if not path.is_file():
+        raise_app_error(status.HTTP_404_NOT_FOUND, "error.plugin.webui_not_found")
+    return path
+
+
+def _read_manifest_json_resource(record: InstalledPlugin, field_name: str) -> dict:
+    relative_path = record.manifest_json.get(field_name)
+    if not isinstance(relative_path, str):
+        raise_app_error(status.HTTP_404_NOT_FOUND, "error.plugin.config_schema_not_found")
+    path = get_settings().plugins_path / record.plugin_id / relative_path
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+        raise_app_error(status.HTTP_422_UNPROCESSABLE_ENTITY, "error.plugin.config_schema_invalid")
+    if not isinstance(payload, dict):
+        raise_app_error(status.HTTP_422_UNPROCESSABLE_ENTITY, "error.plugin.config_schema_invalid")
+    return payload
+
+
+def _configuration_path(plugin_id: str, *, scope: str, user_id: int | None) -> Path:
+    root = get_settings().plugin_config_path / plugin_id
+    if scope == "system":
+        return root / "config.json"
+    if user_id is None:
+        raise ValueError("user_id is required for user plugin configuration")
+    return root / "users" / f"{user_id}.json"
+
+
+def _read_configuration_values(plugin_id: str, *, scope: str, user_id: int | None) -> dict:
+    path = _configuration_path(plugin_id, scope=scope, user_id=user_id)
+    if not path.is_file():
+        return {}
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+        return {}
+    return payload if isinstance(payload, dict) else {}
+
+
+def _apply_schema_defaults(schema: dict, values: dict) -> dict:
+    result = dict(values)
+    properties = schema.get("properties")
+    if not isinstance(properties, dict):
+        return result
+    for key, definition in properties.items():
+        if key not in result and isinstance(definition, dict) and "default" in definition:
+            result[key] = definition["default"]
+    return result
 
 
 def _get_plugin(db: Session, plugin_id: str) -> InstalledPlugin:

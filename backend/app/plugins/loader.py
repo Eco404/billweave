@@ -27,7 +27,7 @@ def validate_entrypoint_source(plugin_root: Path, entrypoint: str) -> None:
         raise PluginLoadError(f"Entrypoint module {module_name!r} does not exist in the plugin package.")
 
 
-def load_plugin(plugin_root: Path, entrypoint: str) -> LoadedPlugin:
+def load_plugin(plugin_root: Path, entrypoint: str, *, extra_search_paths: tuple[Path, ...] = ()) -> LoadedPlugin:
     resolved_root = plugin_root.resolve()
     validate_entrypoint_source(resolved_root, entrypoint)
     module_name, attribute_name = entrypoint.split(":", 1)
@@ -38,6 +38,8 @@ def load_plugin(plugin_root: Path, entrypoint: str) -> LoadedPlugin:
     retained_paths: tuple[str, ...] = ()
     importlib.invalidate_caches()
     try:
+        for path in reversed(extra_search_paths):
+            sys.path.insert(0, str(path.resolve()))
         sys.path.insert(0, str(resolved_root))
         module = importlib.import_module(module_name)
         if not _module_is_within(module, resolved_root):
@@ -53,6 +55,7 @@ def load_plugin(plugin_root: Path, entrypoint: str) -> LoadedPlugin:
                 path
                 for path in sys.path
                 if _path_is_within(path, resolved_root)
+                or any(Path(path).resolve() == extra.resolve() for extra in extra_search_paths)
             )
         )
         if str(resolved_root) not in retained_paths:

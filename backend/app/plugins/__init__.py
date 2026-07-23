@@ -1,4 +1,12 @@
-from backend.app.plugins.contracts import BillWeavePlugin, CapabilityProvider, PluginContext
+from backend.app.plugins.contracts import (
+    BillWeavePlugin,
+    CapabilityProvider,
+    PluginContext,
+    PluginConfigurationStore,
+    PluginModelGateway,
+    PluginModelRequest,
+    PluginModelResponse,
+)
 from backend.app.plugins.receipt_recognition import (
     RECEIPT_RECOGNIZER_CAPABILITY,
     ReceiptRecognitionError,
@@ -11,6 +19,10 @@ __all__ = [
     "BillWeavePlugin",
     "CapabilityProvider",
     "PluginContext",
+    "PluginConfigurationStore",
+    "PluginModelGateway",
+    "PluginModelRequest",
+    "PluginModelResponse",
     "RECEIPT_RECOGNIZER_CAPABILITY",
     "ReceiptRecognitionError",
     "ReceiptRecognitionRequest",

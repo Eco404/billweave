@@ -6,6 +6,7 @@ import { api, describeApiMessage } from '../api/client';
 import type { ApiMessageResponse, CurrentUser } from '../api/types';
 import { formatPermissionGroup } from '../app/format';
 import { getSupportedLocales, setLocale, useI18n } from '../i18n';
+import { UserPluginConfigurationSettings } from '../components/UserPluginConfigurationSettings';
 
 interface AccountSettingsPageProps {
   user: CurrentUser;
@@ -192,6 +193,10 @@ export function AccountSettingsPage({ user }: AccountSettingsPageProps) {
             {t('ui.settings.logout_other_sessions')}
           </Button>
         </Space>
+      </Card>
+
+      <Card className="page-card" title={t('ui.settings.plugin_preferences')}>
+        <UserPluginConfigurationSettings />
       </Card>
     </div>
   );

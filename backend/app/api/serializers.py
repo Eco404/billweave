@@ -104,6 +104,8 @@ def serialize_receipt_job(job: ReceiptParseJob) -> ReceiptJobRead:
         parsed_result_json=job.parsed_result_json,
         error=build_message(error_code) if error_code else None,
         provider_plugin_id=job.provider_plugin_id,
+        requested_by_user_id=job.requested_by_user_id,
+        model_profile_id=job.model_profile_id,
         created_at=job.created_at,
         updated_at=job.updated_at,
         finished_at=job.finished_at,

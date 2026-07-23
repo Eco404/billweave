@@ -3,13 +3,14 @@ from fastapi import APIRouter
 from backend.app.api.deps import CurrentUser, DBSession
 from backend.app.api.serializers import serialize_receipt_job
 from backend.app.models.enums import AccessRole
-from backend.app.schemas.receipt import ReceiptJobRead, ReceiptJobUpdate
+from backend.app.schemas.receipt import ReceiptJobRead, ReceiptJobUpdate, ReceiptResultVersionRead
 from backend.app.services.access_service import require_ledger_role
 from backend.app.services.receipt_service import (
     assert_attachment_write_permission,
     get_attachment,
     get_receipt_job,
     list_receipt_jobs,
+    list_receipt_result_versions,
     retry_receipt_job,
     update_receipt_job_result,
 )
@@ -47,4 +48,23 @@ def patch_job(
     job = get_receipt_job(db, ledger_id, job_id)
     attachment = get_attachment(db, ledger_id, job.attachment_id)
     assert_attachment_write_permission(db, attachment, actor_user_id=current_user.id, actor_role=actual_role)
-    return serialize_receipt_job(update_receipt_job_result(db, ledger_id, job_id, payload.parsed_result_json))
+    return serialize_receipt_job(
+        update_receipt_job_result(
+            db,
+            ledger_id,
+            job_id,
+            payload.parsed_result_json,
+            updated_by_user_id=current_user.id,
+        )
+    )
+
+
+@router.get("/{job_id}/versions", response_model=list[ReceiptResultVersionRead])
+def get_receipt_job_versions(
+    ledger_id: int,
+    job_id: int,
+    db: DBSession,
+    current_user: CurrentUser,
+) -> list[ReceiptResultVersionRead]:
+    require_ledger_role(db, current_user, ledger_id, AccessRole.VIEWER)
+    return [ReceiptResultVersionRead.model_validate(item) for item in list_receipt_result_versions(db, ledger_id, job_id)]

@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import Literal
+from typing import Any, Literal
 
 from backend.app.schemas.common import APIModel
 
@@ -20,12 +20,29 @@ class InstalledPluginRead(APIModel):
     last_error: str | None = None
     installed_at: datetime
     updated_at: datetime
+    has_system_config: bool = False
+    has_user_config: bool = False
+    has_webui: bool = False
+    uses_models: bool = False
+
+
+class PluginConfigurationRead(APIModel):
+    plugin_id: str
+    scope: Literal["system", "user"]
+    schema: dict[str, Any]
+    values: dict[str, Any]
+
+
+class PluginConfigurationUpdate(APIModel):
+    values: dict[str, Any]
 
 
 class RuntimeCapabilityProviderRead(APIModel):
     plugin_id: str
     name: str
     version: str
+    uses_models: bool = False
+    has_user_config: bool = False
 
 
 class RuntimeCapabilityRead(APIModel):

@@ -21,6 +21,10 @@ class ReceiptRecognitionRequest:
     file_path: Path
     mime_type: str
     file_name: str
+    requesting_user_id: int
+    model_profile_id: int | None = None
+    attachment_id: int | None = None
+    job_id: int | None = None
 
 
 @dataclass(frozen=True)

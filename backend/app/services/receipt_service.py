@@ -7,7 +7,10 @@ from sqlalchemy.orm import Session, selectinload
 
 from backend.app.core.messages import raise_app_error
 from backend.app.core.security import utcnow
-from backend.app.models.attachment import Attachment, ReceiptParseJob
+from backend.app.models.attachment import Attachment, ReceiptParseJob, ReceiptParseResultVersion
+from backend.app.models.model_provider import ModelProfile
+from backend.app.models.plugin import InstalledPlugin
+from backend.app.models.user import User
 from backend.app.models.enums import AccessRole, ExpenseSourceType, ReceiptJobStatus
 from backend.app.models.expense import Expense
 from backend.app.models.expense_draft import ExpenseDraft
@@ -19,6 +22,11 @@ from backend.app.services.receipt_recognition_service import (
     recognize_receipt,
     refresh_parsed_result,
     resolve_receipt_recognizer,
+)
+from backend.app.services.receipt_result_service import normalize_receipt_result
+from backend.app.services.model_provider_service import (
+    assert_external_data_consent,
+    resolve_available_model_profile_id,
 )
 
 
@@ -126,6 +134,8 @@ def _create_receipt_job(
     *,
     status_value: ReceiptJobStatus,
     provider_plugin_id: str | None,
+    requested_by_user_id: int,
+    model_profile_id: int | None,
 ) -> ReceiptParseJob:
     now = utcnow()
     job = ReceiptParseJob(
@@ -133,6 +143,8 @@ def _create_receipt_job(
         attachment_id=attachment_id,
         status=status_value,
         provider_plugin_id=provider_plugin_id,
+        requested_by_user_id=requested_by_user_id,
+        model_profile_id=model_profile_id,
         created_at=now,
         updated_at=now,
     )
@@ -157,13 +169,38 @@ def _process_receipt_job(db: Session, job: ReceiptParseJob, attachment: Attachme
             absolute_storage_path(attachment.file_path),
             attachment.mime_type,
             attachment.file_name,
+            requesting_user_id=job.requested_by_user_id,
+            model_profile_id=job.model_profile_id,
+            attachment_id=attachment.id,
+            job_id=job.id,
         )
         job.status = ReceiptJobStatus.DONE
         job.raw_text = result.raw_text
-        job.parsed_result_json = result.parsed_result
+        normalized_result = normalize_receipt_result(result.parsed_result)
+        normalized_result["source"] = {
+            "plugin_id": provider.plugin_id,
+            "plugin_version": provider.plugin_version,
+            "model_profile_id": job.model_profile_id,
+            "model_profile_revision": _model_profile_revision(db, job.model_profile_id),
+        }
+        job.parsed_result_json = normalized_result
         job.error_message = None
         job.finished_at = utcnow()
         job.updated_at = utcnow()
+        db.add(
+            ReceiptParseResultVersion(
+                receipt_parse_job_id=job.id,
+                version_number=1,
+                result_kind="provider",
+                result_json=normalized_result,
+                provider_plugin_id=provider.plugin_id,
+                provider_plugin_version=provider.plugin_version,
+                model_profile_id=job.model_profile_id,
+                model_profile_revision=_model_profile_revision(db, job.model_profile_id),
+                created_by_user_id=job.requested_by_user_id,
+                created_at=utcnow(),
+            )
+        )
         db.commit()
         db.refresh(job)
         return job
@@ -193,6 +230,8 @@ def parse_attachment(
     attachment_id: int,
     *,
     provider_plugin_id: str | None = None,
+    requested_by_user_id: int,
+    model_profile_id: int | None = None,
     force: bool = False,
 ) -> ReceiptParseJob:
     attachment = get_attachment(db, ledger_id, attachment_id)
@@ -211,14 +250,74 @@ def parse_attachment(
     ):
         return latest_job
 
+    try:
+        provider = resolve_receipt_recognizer(provider_plugin_id)
+    except ReceiptRecognitionError as exc:
+        return _create_failed_receipt_job(
+            db,
+            ledger_id,
+            attachment.id,
+            provider_plugin_id=provider_plugin_id,
+            requested_by_user_id=requested_by_user_id,
+            model_profile_id=model_profile_id,
+            error_code=exc.code,
+        )
+
+    plugin_record = db.scalar(select(InstalledPlugin).where(InstalledPlugin.plugin_id == provider.plugin_id))
+    if plugin_record and bool((plugin_record.manifest_json or {}).get("uses_models")):
+        requesting_user = db.get(User, requested_by_user_id)
+        if requesting_user is None or not requesting_user.is_active:
+            raise_app_error(status.HTTP_403_FORBIDDEN, "error.model.user_not_found")
+        model_profile_id = resolve_available_model_profile_id(
+            db,
+            requesting_user,
+            provider.plugin_id,
+            requested_profile_id=model_profile_id,
+        )
+        assert_external_data_consent(
+            db,
+            requesting_user,
+            provider.plugin_id,
+            model_profile_id,
+        )
+
     job = _create_receipt_job(
         db,
         ledger_id,
         attachment.id,
         status_value=ReceiptJobStatus.QUEUED,
-        provider_plugin_id=provider_plugin_id,
+        provider_plugin_id=provider.plugin_id,
+        requested_by_user_id=requested_by_user_id,
+        model_profile_id=model_profile_id,
     )
-    return _process_receipt_job(db, job, attachment)
+    return job
+
+
+def _create_failed_receipt_job(
+    db: Session,
+    ledger_id: int,
+    attachment_id: int,
+    *,
+    provider_plugin_id: str | None,
+    requested_by_user_id: int,
+    model_profile_id: int | None,
+    error_code: str,
+) -> ReceiptParseJob:
+    job = _create_receipt_job(
+        db,
+        ledger_id,
+        attachment_id,
+        status_value=ReceiptJobStatus.FAILED,
+        provider_plugin_id=provider_plugin_id,
+        requested_by_user_id=requested_by_user_id,
+        model_profile_id=model_profile_id,
+    )
+    job.error_message = error_code
+    job.finished_at = utcnow()
+    job.updated_at = utcnow()
+    db.commit()
+    db.refresh(job)
+    return job
 
 
 def delete_attachment(db: Session, ledger_id: int, attachment_id: int) -> None:
@@ -243,6 +342,8 @@ def retry_receipt_job(db: Session, ledger_id: int, job_id: int) -> ReceiptParseJ
         ledger_id,
         job.attachment_id,
         provider_plugin_id=job.provider_plugin_id,
+        requested_by_user_id=job.requested_by_user_id,
+        model_profile_id=job.model_profile_id,
         force=True,
     )
 
@@ -252,19 +353,78 @@ def update_receipt_job_result(
     ledger_id: int,
     job_id: int,
     parsed_result_json: dict,
+    *,
+    updated_by_user_id: int,
 ) -> ReceiptParseJob:
     job = get_receipt_job(db, ledger_id, job_id)
     if job.status != ReceiptJobStatus.DONE:
         raise_app_error(status.HTTP_409_CONFLICT, "error.receipt.job_not_done")
 
-    job.parsed_result_json = refresh_parsed_result(parsed_result_json, job.provider_plugin_id)
+    refreshed = refresh_parsed_result(parsed_result_json, job.provider_plugin_id)
+    normalized = normalize_receipt_result(refreshed)
+    latest_version = db.scalar(
+        select(ReceiptParseResultVersion.version_number)
+        .where(ReceiptParseResultVersion.receipt_parse_job_id == job.id)
+        .order_by(ReceiptParseResultVersion.version_number.desc())
+        .limit(1)
+    ) or 0
+    source = job.parsed_result_json.get("source") if isinstance(job.parsed_result_json, dict) else None
+    if isinstance(source, dict):
+        normalized["source"] = dict(source)
+    job.parsed_result_json = normalized
     job.updated_at = utcnow()
+    db.add(
+        ReceiptParseResultVersion(
+            receipt_parse_job_id=job.id,
+            version_number=latest_version + 1,
+            result_kind="correction",
+            result_json=normalized,
+            provider_plugin_id=job.provider_plugin_id,
+            provider_plugin_version=source.get("plugin_version") if isinstance(source, dict) else None,
+            model_profile_id=job.model_profile_id,
+            model_profile_revision=source.get("model_profile_revision") if isinstance(source, dict) else None,
+            created_by_user_id=updated_by_user_id,
+            created_at=utcnow(),
+        )
+    )
     db.commit()
     db.refresh(job)
     return job
 
 
+def list_receipt_result_versions(db: Session, ledger_id: int, job_id: int) -> list[ReceiptParseResultVersion]:
+    get_receipt_job(db, ledger_id, job_id)
+    return list(
+        db.scalars(
+            select(ReceiptParseResultVersion)
+            .where(ReceiptParseResultVersion.receipt_parse_job_id == job_id)
+            .order_by(ReceiptParseResultVersion.version_number.desc())
+        )
+    )
+
+
+def _model_profile_revision(db: Session, model_profile_id: int | None) -> int | None:
+    if model_profile_id is None:
+        return None
+    return db.scalar(select(ModelProfile.revision).where(ModelProfile.id == model_profile_id))
+
+
 def process_queued_jobs(db: Session, limit: int = 5) -> int:
+    stale_cutoff = utcnow() - timedelta(minutes=15)
+    stale_jobs = list(
+        db.scalars(
+            select(ReceiptParseJob).where(
+                ReceiptParseJob.status == ReceiptJobStatus.PROCESSING,
+                ReceiptParseJob.updated_at < stale_cutoff,
+            )
+        )
+    )
+    for stale_job in stale_jobs:
+        stale_job.status = ReceiptJobStatus.QUEUED
+        stale_job.updated_at = utcnow()
+    if stale_jobs:
+        db.commit()
+
     jobs = list(
         db.scalars(
             select(ReceiptParseJob)

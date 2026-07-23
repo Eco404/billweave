@@ -141,7 +141,7 @@ def test_legacy_unversioned_database_is_adopted_and_upgraded(tmp_path: Path) -> 
 
     assert result.adopted_existing_schema is True
     assert result.previous_revision == "0001_legacy_schema"
-    assert result.current_revision == "0004_receipt_job_provider"
+    assert result.current_revision == "0007_receipt_result_versions"
     assert result.backup_path is not None
     assert result.backup_path.exists()
 

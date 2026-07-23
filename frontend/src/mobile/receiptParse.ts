@@ -28,6 +28,9 @@ export function normalizeParsedResult(job: ReceiptJob | null): ParsedReceiptResu
       detail: typeof item.detail === 'string' ? item.detail : null,
       confidence: typeof item.confidence === 'number' ? item.confidence : null,
       search_query: typeof item.search_query === 'string' ? item.search_query : null,
+      inferred_name: typeof item.inferred_name === 'string' ? item.inferred_name : null,
+      parent_item_id: typeof item.parent_item_id === 'string' ? item.parent_item_id : null,
+      default_selected: item.default_selected !== false,
     });
     return accumulator;
   }, []);
@@ -43,7 +46,8 @@ export function normalizeParsedResult(job: ReceiptJob | null): ParsedReceiptResu
       ? record.ignored_lines.filter((line): line is string => typeof line === 'string')
       : [],
     warnings: Array.isArray(record.warnings)
-      ? record.warnings.filter((line): line is string => typeof line === 'string')
+      ? record.warnings.filter((line): line is string | { code: string; params?: Record<string, string | number | boolean | null> } =>
+          typeof line === 'string' || Boolean(line && typeof line === 'object' && typeof (line as { code?: unknown }).code === 'string'))
       : [],
   };
 }
