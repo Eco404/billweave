@@ -36,6 +36,11 @@ import {
 } from '../app/allocations';
 import { hydrateExpenseDraftPayload, serializeExpenseDraftPayload } from '../app/expenseDrafts';
 import {
+  getCapabilityProviders,
+  RECEIPT_RECOGNIZER_CAPABILITY,
+  useRuntimeCapabilities,
+} from '../app/pluginCapabilities';
+import {
   centsToAmountNumber,
   formatCents,
   formatMemberFallback,
@@ -143,6 +148,11 @@ export function ExpenseEditorModal({
   const watchedNote = Form.useWatch('note', form) ?? '';
   const selectedAttachmentId = Form.useWatch('attachment_id', form);
   const selectedReceiptJobId = Form.useWatch('receipt_parse_job_id', form);
+  const capabilitiesQuery = useRuntimeCapabilities(open);
+  const receiptRecognitionAvailable = useMemo(
+    () => getCapabilityProviders(capabilitiesQuery.data, RECEIPT_RECOGNIZER_CAPABILITY).length > 0,
+    [capabilitiesQuery.data],
+  );
 
   const expensesQuery = useQuery({
     queryKey: ['expenses', ledgerId],
@@ -871,9 +881,25 @@ export function ExpenseEditorModal({
 
             {selectedAttachment ? (
               <Space wrap>
-                <Button type="primary" onClick={() => setParseAssistantOpen(true)} disabled={deleteReceiptMutation.isPending}>
-                  {t('ui.receipt.parse_title')}
-                </Button>
+                <Tooltip
+                  title={
+                    !capabilitiesQuery.isLoading && !receiptRecognitionAvailable
+                      ? t('ui.receipt.recognizer_unavailable')
+                      : undefined
+                  }
+                >
+                  <Button
+                    type="primary"
+                    onClick={() => setParseAssistantOpen(true)}
+                    disabled={
+                      deleteReceiptMutation.isPending
+                      || capabilitiesQuery.isLoading
+                      || !receiptRecognitionAvailable
+                    }
+                  >
+                    {t('ui.receipt.parse_title')}
+                  </Button>
+                </Tooltip>
                 <Button href={buildAttachmentFileUrl(ledgerId, selectedAttachment.id)} target="_blank">
                   {t('ui.common.view_receipt')}
                 </Button>

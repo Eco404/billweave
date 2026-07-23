@@ -36,6 +36,11 @@ import {
 } from '../../app/allocations';
 import { hydrateExpenseDraftPayload, serializeExpenseDraftPayload } from '../../app/expenseDrafts';
 import {
+  getCapabilityProviders,
+  RECEIPT_RECOGNIZER_CAPABILITY,
+  useRuntimeCapabilities,
+} from '../../app/pluginCapabilities';
+import {
   centsToAmountNumber,
   formatCents,
   formatMemberFallback,
@@ -226,6 +231,12 @@ export function MobileExpenseFormPage() {
     queryFn: () => api.get<ReceiptJob[]>(`/ledgers/${ledgerId}/receipt-jobs`),
     enabled: Boolean(ledgerId),
   });
+
+  const capabilitiesQuery = useRuntimeCapabilities(Boolean(ledgerId));
+  const receiptRecognitionAvailable = useMemo(
+    () => getCapabilityProviders(capabilitiesQuery.data, RECEIPT_RECOGNIZER_CAPABILITY).length > 0,
+    [capabilitiesQuery.data],
+  );
 
   const draftQuery = useQuery({
     queryKey: ['expense-draft', ledgerId, initialDraftId],
@@ -1050,7 +1061,16 @@ export function MobileExpenseFormPage() {
                         }`,
                       );
                     }}
-                    disabled={deleteReceiptMutation.isPending}
+                    disabled={
+                      deleteReceiptMutation.isPending
+                      || capabilitiesQuery.isLoading
+                      || !receiptRecognitionAvailable
+                    }
+                    title={
+                      !capabilitiesQuery.isLoading && !receiptRecognitionAvailable
+                        ? t('ui.receipt.recognizer_unavailable')
+                        : undefined
+                    }
                   >
                     {t('ui.receipt.parse_title')}
                   </Button>

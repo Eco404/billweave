@@ -63,8 +63,6 @@ from backend.app.plugins import (
 
 
 class Plugin(BillWeavePlugin):
-    receipt_recognizer_priority = 100
-
     def recognize_receipt(self, request: ReceiptRecognitionRequest) -> ReceiptRecognitionResult:
         return ReceiptRecognitionResult(raw_text="...", parsed_result={"items": []})
 
@@ -72,10 +70,16 @@ class Plugin(BillWeavePlugin):
         return parsed_result
 ```
 
-If multiple enabled plugins provide this capability, BillWeave selects the highest integer
-`receipt_recognizer_priority` and uses the plugin ID as a deterministic tie breaker. Parsing creates a failed job with
+Multiple plugins may provide the capability at the same time. BillWeave automatically uses the provider when exactly
+one is available and asks the user to choose when multiple providers are enabled. Every parse job records the selected
+plugin ID so edited results continue to use the same provider's normalization rules. Parsing creates a failed job with
 `error.receipt.recognizer_unavailable` when no valid provider is enabled. Existing parsed results remain editable when
 their recognizer is unavailable.
+
+Declaring the same capability is not a plugin conflict. Capabilities describe interchangeable or complementary
+providers, and user-facing dispatch points should expose provider selection when their behavior has meaningful privacy,
+cost, or quality differences. True incompatibilities should be declared explicitly by a future manifest conflict field
+and checked when enabling a plugin instead of being inferred from a shared capability name.
 
 The local OCR implementation is maintained in the sibling `billweave_plugin_receipt_recognition` repository. Build
 its ZIP and upload it through System Settings > Plugin Management, then enable it before parsing receipts.

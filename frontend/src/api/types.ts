@@ -50,6 +50,21 @@ export interface InstalledPlugin {
   updated_at: string;
 }
 
+export interface RuntimeCapabilityProvider {
+  plugin_id: string;
+  name: string;
+  version: string;
+}
+
+export interface RuntimeCapability {
+  capability: string;
+  providers: RuntimeCapabilityProvider[];
+}
+
+export interface RuntimeCapabilities {
+  capabilities: RuntimeCapability[];
+}
+
 export interface UserOption {
   id: number;
   username: string;
@@ -263,6 +278,7 @@ export interface ReceiptJob {
   raw_text: string | null;
   parsed_result_json: Record<string, unknown> | null;
   error: MessageDescriptor | null;
+  provider_plugin_id: string | null;
   created_at: string;
   updated_at: string;
   finished_at: string | null;

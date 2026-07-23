@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 from backend.app.core.config import get_settings
 from backend.app.core.database import SessionLocal
 from backend.app.models.plugin import InstalledPlugin
+from backend.app.plugins.capability_registry import validate_capability_provider
 from backend.app.plugins.contracts import BillWeavePlugin, CapabilityProvider, PluginContext
 from backend.app.plugins.loader import LoadedPlugin, PluginLoadError, load_plugin, unload_plugin
 
@@ -106,14 +107,32 @@ class PluginManager:
         """Return enabled providers together with stable plugin identity metadata."""
         with self._lock:
             return tuple(
-                CapabilityProvider(
-                    plugin_id=runtime.context.plugin_id,
-                    plugin_version=runtime.context.plugin_version,
-                    instance=runtime.loaded_plugin.instance,
+                sorted(
+                    (
+                        CapabilityProvider(
+                            plugin_id=runtime.context.plugin_id,
+                            plugin_version=runtime.context.plugin_version,
+                            instance=runtime.loaded_plugin.instance,
+                        )
+                        for runtime in self._runtimes.values()
+                        if capability in runtime.context.capabilities
+                    ),
+                    key=lambda provider: provider.plugin_id,
                 )
-                for runtime in self._runtimes.values()
-                if capability in runtime.context.capabilities
             )
+
+    def get_runtime_capabilities(self) -> dict[str, tuple[CapabilityProvider, ...]]:
+        """Return every capability currently provided by enabled, loaded plugins."""
+        with self._lock:
+            capabilities = {
+                capability
+                for runtime in self._runtimes.values()
+                for capability in runtime.context.capabilities
+            }
+        return {
+            capability: self.get_capability_provider_records(capability)
+            for capability in sorted(capabilities)
+        }
 
     def _activate(self, plugin: InstalledPlugin) -> None:
         if plugin.plugin_id in self._runtimes:
@@ -135,6 +154,7 @@ class PluginManager:
         )
         loaded = load_plugin(plugin_root, plugin.entrypoint)
         try:
+            validate_capability_provider(context.capabilities, loaded.instance)
             loaded.instance.on_load(context)
             loaded.instance.on_enable()
         except Exception:

@@ -26,6 +26,7 @@ class ReceiptJobRead(APIModel):
     raw_text: str | None = None
     parsed_result_json: dict[str, Any] | None = None
     error: MessageDescriptor | None = None
+    provider_plugin_id: str | None = None
     created_at: datetime
     updated_at: datetime
     finished_at: datetime | None = None

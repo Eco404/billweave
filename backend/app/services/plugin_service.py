@@ -22,7 +22,12 @@ from backend.app.models.plugin import InstalledPlugin
 from backend.app.plugins.loader import PluginLoadError, validate_entrypoint_source
 from backend.app.plugins.manager import PluginLifecycleError, plugin_manager
 from backend.app.plugins.manifest import PluginManifest
-from backend.app.schemas.plugin import InstalledPluginRead
+from backend.app.schemas.plugin import (
+    InstalledPluginRead,
+    RuntimeCapabilitiesRead,
+    RuntimeCapabilityProviderRead,
+    RuntimeCapabilityRead,
+)
 
 
 MAX_ARCHIVE_ENTRIES = 2000
@@ -32,6 +37,35 @@ MAX_MANIFEST_BYTES = 1024 * 1024
 def list_plugins(db: Session) -> list[InstalledPluginRead]:
     records = db.scalars(select(InstalledPlugin).order_by(InstalledPlugin.name, InstalledPlugin.plugin_id)).all()
     return [serialize_plugin(record) for record in records]
+
+
+def list_runtime_capabilities(db: Session) -> RuntimeCapabilitiesRead:
+    runtime_capabilities = plugin_manager.get_runtime_capabilities()
+    plugin_ids = {provider.plugin_id for providers in runtime_capabilities.values() for provider in providers}
+    names = (
+        {
+            record.plugin_id: record.name
+            for record in db.scalars(select(InstalledPlugin).where(InstalledPlugin.plugin_id.in_(plugin_ids))).all()
+        }
+        if plugin_ids
+        else {}
+    )
+    return RuntimeCapabilitiesRead(
+        capabilities=[
+            RuntimeCapabilityRead(
+                capability=capability,
+                providers=[
+                    RuntimeCapabilityProviderRead(
+                        plugin_id=provider.plugin_id,
+                        name=names.get(provider.plugin_id, provider.plugin_id),
+                        version=provider.plugin_version,
+                    )
+                    for provider in providers
+                ],
+            )
+            for capability, providers in runtime_capabilities.items()
+        ]
+    )
 
 
 async def install_plugin(db: Session, upload: UploadFile) -> InstalledPluginRead:

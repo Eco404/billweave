@@ -4,6 +4,7 @@ import { message } from 'antd';
 import { api } from '../api/client';
 import type { ApiMessageResponse, InstalledPlugin } from '../api/types';
 import { useI18n } from '../i18n';
+import { RUNTIME_CAPABILITIES_QUERY_KEY } from './pluginCapabilities';
 
 
 export const PLUGINS_QUERY_KEY = ['system-plugins'] as const;
@@ -18,7 +19,12 @@ export function usePluginManagement(enabled: boolean) {
     enabled,
   });
 
-  const refreshPlugins = () => queryClient.invalidateQueries({ queryKey: PLUGINS_QUERY_KEY });
+  const refreshPlugins = async () => {
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: PLUGINS_QUERY_KEY }),
+      queryClient.invalidateQueries({ queryKey: RUNTIME_CAPABILITIES_QUERY_KEY }),
+    ]);
+  };
 
   const installMutation = useMutation({
     mutationFn: (file: File) => {

@@ -14,6 +14,11 @@ import type {
 } from '../api/types';
 import { centsToAmountNumber, formatCents, parseAmountToCents } from '../app/format';
 import { syncParticipantWeights, type DraftCommonShare, type DraftDirectShare } from '../app/allocations';
+import {
+  getCapabilityProviders,
+  RECEIPT_RECOGNIZER_CAPABILITY,
+  useRuntimeCapabilities,
+} from '../app/pluginCapabilities';
 import { collectAssignedReceiptItems } from '../app/receiptAssignments';
 import { useI18n } from '../i18n';
 
@@ -183,8 +188,15 @@ export function ReceiptParseAssistantContent({
   const [targetMemberId, setTargetMemberId] = useState<number | undefined>(undefined);
   const [commonParticipantIds, setCommonParticipantIds] = useState<number[]>([]);
   const [commonWeights, setCommonWeights] = useState<Array<{ member_id: number; weight?: number | null }>>([]);
+  const [selectedProviderId, setSelectedProviderId] = useState<string | undefined>(undefined);
   const autoParseKeyRef = useRef<string | null>(null);
   const allMemberIds = members.map((member) => member.id);
+  const capabilitiesQuery = useRuntimeCapabilities(open);
+  const recognizerProviders = useMemo(
+    () => getCapabilityProviders(capabilitiesQuery.data, RECEIPT_RECOGNIZER_CAPABILITY),
+    [capabilitiesQuery.data],
+  );
+  const recognizerAvailable = recognizerProviders.length > 0;
 
   const memberNameMap = useMemo(() => new Map(members.map((member) => [member.id, member.name])), [members]);
   const assignedItems = useMemo(
@@ -194,11 +206,22 @@ export function ReceiptParseAssistantContent({
   const assignedItemIds = useMemo(() => new Set(assignedItems.map((item) => item.item_id)), [assignedItems]);
 
   const parseMutation = useMutation({
-    mutationFn: async () => {
+    mutationFn: async ({ force = false }: { force?: boolean }) => {
       if (!attachment) {
         throw new Error(t('ui.receipt.upload_first'));
       }
-      return api.post<ReceiptJob>(`/ledgers/${ledgerId}/attachments/${attachment.id}/parse`);
+      if (!selectedProviderId) {
+        throw new Error(
+          recognizerAvailable
+            ? t('ui.receipt.recognizer_select_required')
+            : t('ui.receipt.recognizer_unavailable'),
+        );
+      }
+      const params = new URLSearchParams({ provider_plugin_id: selectedProviderId });
+      if (force) {
+        params.set('force', 'true');
+      }
+      return api.post<ReceiptJob>(`/ledgers/${ledgerId}/attachments/${attachment.id}/parse?${params}`);
     },
     onSuccess: async (job) => {
       await queryClient.invalidateQueries({ queryKey: ['receipt-jobs', ledgerId] });
@@ -239,6 +262,27 @@ export function ReceiptParseAssistantContent({
 
   useEffect(() => {
     if (!open) {
+      setSelectedProviderId(undefined);
+      return;
+    }
+    setSelectedProviderId((current) => {
+      if (current && recognizerProviders.some((provider) => provider.plugin_id === current)) {
+        return current;
+      }
+      if (
+        receiptJob?.provider_plugin_id
+        && recognizerProviders.some(
+          (provider) => provider.plugin_id === receiptJob.provider_plugin_id,
+        )
+      ) {
+        return receiptJob.provider_plugin_id;
+      }
+      return recognizerProviders.length === 1 ? recognizerProviders[0].plugin_id : undefined;
+    });
+  }, [open, receiptJob?.provider_plugin_id, recognizerProviders]);
+
+  useEffect(() => {
+    if (!open) {
       setSelectedIds([]);
       autoParseKeyRef.current = null;
       return;
@@ -247,10 +291,10 @@ export function ReceiptParseAssistantContent({
   }, [open, parsedResult]);
 
   useEffect(() => {
-    if (!open || !attachment) {
+    if (!open || !attachment || capabilitiesQuery.isLoading || !selectedProviderId) {
       return;
     }
-    const autoParseKey = `${attachment.id}:${receiptJob?.id ?? 'none'}:${receiptJob?.status ?? 'none'}`;
+    const autoParseKey = `${attachment.id}:${selectedProviderId}`;
     if (autoParseKeyRef.current === autoParseKey) {
       return;
     }
@@ -262,8 +306,8 @@ export function ReceiptParseAssistantContent({
       return;
     }
     autoParseKeyRef.current = autoParseKey;
-    parseMutation.mutate();
-  }, [attachment, open, parseMutation, parsedResult?.items?.length, receiptJob?.id, receiptJob?.status]);
+    parseMutation.mutate({});
+  }, [attachment, capabilitiesQuery.isLoading, open, parseMutation, parsedResult?.items?.length, selectedProviderId]);
 
   useEffect(() => {
     setSelectedIds((current) => current.filter((itemId) => !assignedItemIds.has(itemId)));
@@ -546,10 +590,34 @@ export function ReceiptParseAssistantContent({
                 ) : null}
               </Space>
             </div>
-            <Button icon={<ReloadOutlined />} loading={parseMutation.isPending} onClick={() => parseMutation.mutate()}>
-              {t('ui.receipt.rerun')}
-            </Button>
+            <Space direction="vertical" align="end" size="small">
+              {recognizerProviders.length > 1 ? (
+                <Select
+                  aria-label={t('ui.receipt.recognizer_label')}
+                  placeholder={t('ui.receipt.recognizer_select')}
+                  value={selectedProviderId}
+                  onChange={setSelectedProviderId}
+                  options={recognizerProviders.map((provider) => ({
+                    value: provider.plugin_id,
+                    label: `${provider.name} ${provider.version}`,
+                  }))}
+                  style={{ minWidth: 220 }}
+                />
+              ) : null}
+              <Button
+                icon={<ReloadOutlined />}
+                loading={parseMutation.isPending}
+                disabled={capabilitiesQuery.isLoading || !selectedProviderId}
+                onClick={() => parseMutation.mutate({ force: true })}
+              >
+                {t('ui.receipt.rerun')}
+              </Button>
+            </Space>
           </div>
+
+          {!capabilitiesQuery.isLoading && !recognizerAvailable ? (
+            <Alert type="warning" message={t('ui.receipt.recognizer_unavailable')} />
+          ) : null}
 
           {displayWarnings.length ? (
             <Alert
@@ -645,7 +713,6 @@ export function ReceiptParseAssistantContent({
     </div>
   );
 }
-
 export function ReceiptParseAssistantModal(props: ReceiptParseAssistantProps) {
   const { t } = useI18n();
 
@@ -663,5 +730,3 @@ export function ReceiptParseAssistantModal(props: ReceiptParseAssistantProps) {
     </Modal>
   );
 }
-
-

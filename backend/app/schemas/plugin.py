@@ -20,3 +20,18 @@ class InstalledPluginRead(APIModel):
     last_error: str | None = None
     installed_at: datetime
     updated_at: datetime
+
+
+class RuntimeCapabilityProviderRead(APIModel):
+    plugin_id: str
+    name: str
+    version: str
+
+
+class RuntimeCapabilityRead(APIModel):
+    capability: str
+    providers: list[RuntimeCapabilityProviderRead]
+
+
+class RuntimeCapabilitiesRead(APIModel):
+    capabilities: list[RuntimeCapabilityRead]

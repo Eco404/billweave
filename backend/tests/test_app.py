@@ -145,12 +145,18 @@ def build_test_pdf(lines: list[str]) -> bytes:
     return buffer.getvalue()
 
 
-def enable_test_receipt_recognizer(client) -> None:
+def enable_test_receipt_recognizer(
+    client,
+    *,
+    plugin_id: str = "test-receipt-recognizer",
+    plugin_name: str = "Test Receipt Recognizer",
+) -> None:
+    module_name = plugin_id.replace("-", "_")
     manifest = {
-        "id": "test-receipt-recognizer",
-        "name": "Test Receipt Recognizer",
+        "id": plugin_id,
+        "name": plugin_name,
         "version": "1.0.0",
-        "entrypoint": "test_receipt_recognizer:Plugin",
+        "entrypoint": f"{module_name}:Plugin",
         "billweave_version": ">=0.1.0,<1.0.0",
         "capabilities": ["receipt.recognizer"],
     }
@@ -187,14 +193,14 @@ class Plugin(BillWeavePlugin):
     archive_buffer = BytesIO()
     with zipfile.ZipFile(archive_buffer, "w", zipfile.ZIP_DEFLATED) as archive:
         archive.writestr("plugin.json", json.dumps(manifest))
-        archive.writestr("test_receipt_recognizer.py", source)
+        archive.writestr(f"{module_name}.py", source)
 
     install_response = client.post(
         "/api/system/plugins/install",
-        files={"file": ("test-receipt-recognizer.zip", archive_buffer.getvalue(), "application/zip")},
+        files={"file": (f"{plugin_id}.zip", archive_buffer.getvalue(), "application/zip")},
     )
     assert install_response.status_code == 201, install_response.text
-    enable_response = client.post("/api/system/plugins/test-receipt-recognizer/enable")
+    enable_response = client.post(f"/api/system/plugins/{plugin_id}/enable")
     assert enable_response.status_code == 200, enable_response.text
 
 
@@ -818,6 +824,58 @@ def test_attachment_parse_fails_without_enabled_recognizer(client):
         "code": "error.receipt.recognizer_unavailable",
         "params": {},
     }
+
+    repeated_response = client.post(f"/api/ledgers/{ledger['id']}/attachments/{attachment_id}/parse")
+    assert repeated_response.status_code == 200, repeated_response.text
+    assert repeated_response.json()["id"] == parse_response.json()["id"]
+
+
+def test_receipt_recognizers_can_coexist_and_require_explicit_selection(client):
+    initialize_superadmin(client)
+    enable_test_receipt_recognizer(
+        client,
+        plugin_id="test-receipt-recognizer-a",
+        plugin_name="Test Recognizer A",
+    )
+    enable_test_receipt_recognizer(
+        client,
+        plugin_id="test-receipt-recognizer-b",
+        plugin_name="Test Recognizer B",
+    )
+
+    capabilities_response = client.get("/api/system/capabilities")
+    assert capabilities_response.status_code == 200, capabilities_response.text
+    receipt_capability = next(
+        item
+        for item in capabilities_response.json()["capabilities"]
+        if item["capability"] == "receipt.recognizer"
+    )
+    assert [provider["plugin_id"] for provider in receipt_capability["providers"]] == [
+        "test-receipt-recognizer-a",
+        "test-receipt-recognizer-b",
+    ]
+
+    ledger = create_ledger(client)
+    upload_response = client.post(
+        f"/api/ledgers/{ledger['id']}/attachments",
+        files={"file": ("sample_receipt.pdf", BytesIO(build_test_pdf(["TOTAL 12.34"])), "application/pdf")},
+    )
+    attachment_id = upload_response.json()["attachment"]["id"]
+
+    ambiguous_response = client.post(f"/api/ledgers/{ledger['id']}/attachments/{attachment_id}/parse")
+    assert ambiguous_response.status_code == 200, ambiguous_response.text
+    assert ambiguous_response.json()["error"] == {
+        "code": "error.receipt.recognizer_selection_required",
+        "params": {},
+    }
+
+    selected_response = client.post(
+        f"/api/ledgers/{ledger['id']}/attachments/{attachment_id}/parse"
+        "?provider_plugin_id=test-receipt-recognizer-b"
+    )
+    assert selected_response.status_code == 200, selected_response.text
+    assert selected_response.json()["status"] == "done"
+    assert selected_response.json()["provider_plugin_id"] == "test-receipt-recognizer-b"
 
 
 def test_expense_draft_lifecycle_and_delete_cleans_attachment(client):

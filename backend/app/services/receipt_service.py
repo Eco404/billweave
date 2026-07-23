@@ -14,7 +14,12 @@ from backend.app.models.expense_draft import ExpenseDraft
 from backend.app.plugins.receipt_recognition import ReceiptRecognitionError
 from backend.app.services.expense_draft_service import clear_attachment_from_drafts
 from backend.app.services.file_service import absolute_storage_path, delete_storage_file, save_receipt_upload
-from backend.app.services.receipt_recognition_service import recognize_receipt, refresh_parsed_result
+from backend.app.services.receipt_recognition_service import (
+    list_receipt_recognizers,
+    recognize_receipt,
+    refresh_parsed_result,
+    resolve_receipt_recognizer,
+)
 
 
 UNBOUND_ATTACHMENT_TTL_HOURS = 24
@@ -114,12 +119,20 @@ def get_receipt_job(db: Session, ledger_id: int, job_id: int) -> ReceiptParseJob
     return job
 
 
-def _create_receipt_job(db: Session, ledger_id: int, attachment_id: int, *, status_value: ReceiptJobStatus) -> ReceiptParseJob:
+def _create_receipt_job(
+    db: Session,
+    ledger_id: int,
+    attachment_id: int,
+    *,
+    status_value: ReceiptJobStatus,
+    provider_plugin_id: str | None,
+) -> ReceiptParseJob:
     now = utcnow()
     job = ReceiptParseJob(
         ledger_id=ledger_id,
         attachment_id=attachment_id,
         status=status_value,
+        provider_plugin_id=provider_plugin_id,
         created_at=now,
         updated_at=now,
     )
@@ -135,7 +148,12 @@ def _process_receipt_job(db: Session, job: ReceiptParseJob, attachment: Attachme
     db.commit()
     db.refresh(job)
     try:
+        provider = resolve_receipt_recognizer(job.provider_plugin_id)
+        job.provider_plugin_id = provider.plugin_id
+        db.commit()
+        db.refresh(job)
         result = recognize_receipt(
+            provider,
             absolute_storage_path(attachment.file_path),
             attachment.mime_type,
             attachment.file_name,
@@ -169,14 +187,37 @@ def _latest_attachment_job(attachment: Attachment) -> ReceiptParseJob | None:
     return max(attachment.parse_jobs, key=lambda item: (item.created_at, item.id))
 
 
-def parse_attachment(db: Session, ledger_id: int, attachment_id: int, *, force: bool = False) -> ReceiptParseJob:
+def parse_attachment(
+    db: Session,
+    ledger_id: int,
+    attachment_id: int,
+    *,
+    provider_plugin_id: str | None = None,
+    force: bool = False,
+) -> ReceiptParseJob:
     attachment = get_attachment(db, ledger_id, attachment_id)
     latest_job = _latest_attachment_job(attachment)
 
     if not force and latest_job and latest_job.status == ReceiptJobStatus.DONE:
         return latest_job
 
-    job = _create_receipt_job(db, ledger_id, attachment.id, status_value=ReceiptJobStatus.QUEUED)
+    if (
+        not force
+        and provider_plugin_id is None
+        and latest_job
+        and latest_job.status == ReceiptJobStatus.FAILED
+        and latest_job.error_message == "error.receipt.recognizer_unavailable"
+        and not list_receipt_recognizers()
+    ):
+        return latest_job
+
+    job = _create_receipt_job(
+        db,
+        ledger_id,
+        attachment.id,
+        status_value=ReceiptJobStatus.QUEUED,
+        provider_plugin_id=provider_plugin_id,
+    )
     return _process_receipt_job(db, job, attachment)
 
 
@@ -197,7 +238,13 @@ def delete_attachment(db: Session, ledger_id: int, attachment_id: int) -> None:
 
 def retry_receipt_job(db: Session, ledger_id: int, job_id: int) -> ReceiptParseJob:
     job = get_receipt_job(db, ledger_id, job_id)
-    return parse_attachment(db, ledger_id, job.attachment_id, force=True)
+    return parse_attachment(
+        db,
+        ledger_id,
+        job.attachment_id,
+        provider_plugin_id=job.provider_plugin_id,
+        force=True,
+    )
 
 
 def update_receipt_job_result(
@@ -210,7 +257,7 @@ def update_receipt_job_result(
     if job.status != ReceiptJobStatus.DONE:
         raise_app_error(status.HTTP_409_CONFLICT, "error.receipt.job_not_done")
 
-    job.parsed_result_json = refresh_parsed_result(parsed_result_json)
+    job.parsed_result_json = refresh_parsed_result(parsed_result_json, job.provider_plugin_id)
     job.updated_at = utcnow()
     db.commit()
     db.refresh(job)

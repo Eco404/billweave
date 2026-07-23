@@ -18,11 +18,12 @@ from backend.app.plugins.receipt_recognition import (
 logger = logging.getLogger(__name__)
 
 
-def recognize_receipt(file_path: Path, mime_type: str, file_name: str) -> ReceiptRecognitionResult:
-    provider = _select_recognizer()
-    if provider is None:
-        raise ReceiptRecognitionError("error.receipt.recognizer_unavailable")
-
+def recognize_receipt(
+    provider: CapabilityProvider,
+    file_path: Path,
+    mime_type: str,
+    file_name: str,
+) -> ReceiptRecognitionResult:
     request = ReceiptRecognitionRequest(file_path=file_path, mime_type=mime_type, file_name=file_name)
     try:
         result = provider.instance.recognize_receipt(request)
@@ -38,10 +39,11 @@ def recognize_receipt(file_path: Path, mime_type: str, file_name: str) -> Receip
     return result
 
 
-def refresh_parsed_result(parsed_result: dict[str, Any]) -> dict[str, Any]:
+def refresh_parsed_result(parsed_result: dict[str, Any], provider_plugin_id: str | None) -> dict[str, Any]:
     """Let the active recognizer normalize edited results without blocking edits if it is unavailable."""
-    provider = _select_recognizer()
-    if provider is None:
+    try:
+        provider = resolve_receipt_recognizer(provider_plugin_id)
+    except ReceiptRecognitionError:
         return dict(parsed_result)
 
     try:
@@ -55,24 +57,29 @@ def refresh_parsed_result(parsed_result: dict[str, Any]) -> dict[str, Any]:
     return refreshed
 
 
-def _select_recognizer() -> CapabilityProvider | None:
-    providers = [
-        provider
-        for provider in plugin_manager.get_capability_provider_records(RECEIPT_RECOGNIZER_CAPABILITY)
-        if isinstance(provider.instance, ReceiptRecognizer)
-    ]
-    if not providers:
-        return None
-
-    return min(
-        providers,
-        key=lambda provider: (
-            -_provider_priority(provider),
-            provider.plugin_id,
-        ),
+def list_receipt_recognizers() -> tuple[CapabilityProvider, ...]:
+    return tuple(
+        sorted(
+            (
+                provider
+                for provider in plugin_manager.get_capability_provider_records(RECEIPT_RECOGNIZER_CAPABILITY)
+                if isinstance(provider.instance, ReceiptRecognizer)
+            ),
+            key=lambda provider: provider.plugin_id,
+        )
     )
 
 
-def _provider_priority(provider: CapabilityProvider) -> int:
-    value = getattr(provider.instance, "receipt_recognizer_priority", 0)
-    return value if isinstance(value, int) else 0
+def resolve_receipt_recognizer(provider_plugin_id: str | None = None) -> CapabilityProvider:
+    providers = list_receipt_recognizers()
+    if provider_plugin_id:
+        matched = next((provider for provider in providers if provider.plugin_id == provider_plugin_id), None)
+        if matched is None:
+            raise ReceiptRecognitionError("error.receipt.recognizer_provider_unavailable")
+        return matched
+
+    if not providers:
+        raise ReceiptRecognitionError("error.receipt.recognizer_unavailable")
+    if len(providers) > 1:
+        raise ReceiptRecognitionError("error.receipt.recognizer_selection_required")
+    return providers[0]

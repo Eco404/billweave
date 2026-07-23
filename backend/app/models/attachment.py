@@ -48,6 +48,7 @@ class ReceiptParseJob(Base):
     raw_text: Mapped[str | None] = mapped_column(Text)
     parsed_result_json: Mapped[dict[str, Any] | None] = mapped_column(JSON)
     error_message: Mapped[str | None] = mapped_column(Text)
+    provider_plugin_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
@@ -55,4 +56,3 @@ class ReceiptParseJob(Base):
     ledger: Mapped["Ledger"] = relationship(back_populates="receipt_jobs")
     attachment: Mapped[Attachment] = relationship(back_populates="parse_jobs")
     expenses: Mapped[list["Expense"]] = relationship(back_populates="parse_job")
-

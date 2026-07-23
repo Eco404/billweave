@@ -1,4 +1,4 @@
-from fastapi import APIRouter, File, UploadFile
+from fastapi import APIRouter, File, Query, UploadFile
 from fastapi.responses import FileResponse
 
 from backend.app.api.deps import CurrentUser, DBSession
@@ -34,11 +34,26 @@ def post_attachment(ledger_id: int, db: DBSession, current_user: CurrentUser, fi
 
 
 @router.post("/{attachment_id}/parse", response_model=ReceiptJobRead)
-def parse_attachment_route(ledger_id: int, attachment_id: int, db: DBSession, current_user: CurrentUser) -> ReceiptJobRead:
+def parse_attachment_route(
+    ledger_id: int,
+    attachment_id: int,
+    db: DBSession,
+    current_user: CurrentUser,
+    provider_plugin_id: str | None = Query(default=None, max_length=64),
+    force: bool = Query(default=False),
+) -> ReceiptJobRead:
     actual_role = require_ledger_role(db, current_user, ledger_id, AccessRole.EDITOR)
     attachment = get_attachment(db, ledger_id, attachment_id)
     assert_attachment_write_permission(db, attachment, actor_user_id=current_user.id, actor_role=actual_role)
-    return serialize_receipt_job(parse_attachment(db, ledger_id, attachment_id))
+    return serialize_receipt_job(
+        parse_attachment(
+            db,
+            ledger_id,
+            attachment_id,
+            provider_plugin_id=provider_plugin_id,
+            force=force,
+        )
+    )
 
 
 @router.get("/{attachment_id}/file")
