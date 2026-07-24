@@ -28,9 +28,11 @@ export function AppShell({ user, onLogout }: AppShellProps) {
     queryFn: () => api.get<InstalledPlugin[]>('/system/plugins'),
     enabled: canManagePermissionGroups,
   });
-  const webuiPlugins = (pluginsQuery.data ?? []).filter(
-    (plugin) => plugin.has_webui && plugin.runtime_state === 'enabled',
-  );
+  const webuiPlugins = canManagePermissionGroups
+    ? (pluginsQuery.data ?? []).filter(
+        (plugin) => plugin.has_webui && plugin.runtime_state === 'enabled',
+      )
+    : [];
   const pluginPageItems = webuiPlugins.map((plugin) => ({
     key: `/system/plugins/${plugin.plugin_id}`,
     label: <Link to={`/system/plugins/${plugin.plugin_id}`}>{plugin.name}</Link>,

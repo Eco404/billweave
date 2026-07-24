@@ -14,7 +14,7 @@ import type {
   ParsedReceiptResult,
   ReceiptJob,
 } from '../api/types';
-import { centsToAmountNumber, formatCents, parseAmountToCents } from '../app/format';
+import { centsToAmountNumber, formatCents, normalizeApiDateTime, parseAmountToCents } from '../app/format';
 import { syncParticipantWeights, type DraftCommonShare, type DraftDirectShare } from '../app/allocations';
 import {
   getCapabilityProviders,
@@ -380,7 +380,9 @@ export function ReceiptParseAssistantContent({
   const displayWarnings = parsedResult?.warnings ?? [];
   const effectiveJobIsParsing = effectiveJob?.status === 'queued' || effectiveJob?.status === 'processing';
   const parsingInProgress = effectiveJobIsParsing || (parseMutation.isPending && parseRequestStartedAt != null);
-  const jobStartedAt = effectiveJobIsParsing ? Date.parse(effectiveJob.created_at) : Number.NaN;
+  const jobStartedAt = effectiveJobIsParsing
+    ? Date.parse(normalizeApiDateTime(effectiveJob.created_at))
+    : Number.NaN;
   const parsingStartedAt = Number.isFinite(jobStartedAt) ? jobStartedAt : parseRequestStartedAt;
   const elapsedSeconds = parsingStartedAt == null
     ? 0

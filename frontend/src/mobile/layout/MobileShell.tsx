@@ -132,9 +132,11 @@ export function MobileShell({ user, onLogout }: MobileShellProps) {
     queryFn: () => api.get<InstalledPlugin[]>('/system/plugins'),
     enabled: canManagePermissionGroups,
   });
-  const webuiPlugins = (pluginsQuery.data ?? []).filter(
-    (plugin) => plugin.has_webui && plugin.runtime_state === 'enabled',
-  );
+  const webuiPlugins = canManagePermissionGroups
+    ? (pluginsQuery.data ?? []).filter(
+        (plugin) => plugin.has_webui && plugin.runtime_state === 'enabled',
+      )
+    : [];
 
   const menuItems = useMemo(
     () => [
