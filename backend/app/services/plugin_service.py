@@ -1,8 +1,9 @@
 from __future__ import annotations
 
-import json
 import hashlib
+import json
 import os
+import re
 import shutil
 import stat
 import subprocess
@@ -24,6 +25,7 @@ from sqlalchemy.orm import Session
 from backend.app.core.config import get_settings
 from backend.app.core.messages import raise_app_error
 from backend.app.models.plugin import InstalledPlugin
+from backend.app.plugins.contracts import PluginWebUIError
 from backend.app.plugins.loader import PluginLoadError, validate_entrypoint_source
 from backend.app.plugins.manager import PluginLifecycleError, plugin_manager
 from backend.app.plugins.manifest import PluginManifest
@@ -337,6 +339,7 @@ def update_plugin_configuration(
 
 def get_plugin_webui_path(db: Session, plugin_id: str) -> Path:
     record = _get_plugin(db, plugin_id)
+    _ensure_plugin_webui_available(record)
     relative_path = record.manifest_json.get("webui")
     if not isinstance(relative_path, str):
         raise_app_error(status.HTTP_404_NOT_FOUND, "error.plugin.webui_not_found")
@@ -344,6 +347,26 @@ def get_plugin_webui_path(db: Session, plugin_id: str) -> Path:
     if not path.is_file():
         raise_app_error(status.HTTP_404_NOT_FOUND, "error.plugin.webui_not_found")
     return path
+
+
+def execute_plugin_webui_action(db: Session, plugin_id: str, action: str, payload: dict) -> dict:
+    record = _get_plugin(db, plugin_id)
+    _ensure_plugin_webui_available(record)
+    if not re.fullmatch(r"[a-z][a-z0-9_-]{0,63}", action):
+        raise_app_error(status.HTTP_422_UNPROCESSABLE_ENTITY, "error.plugin.webui_action_invalid")
+    try:
+        return plugin_manager.execute_webui_action(plugin_id, action, payload)
+    except PluginLifecycleError:
+        raise_app_error(status.HTTP_409_CONFLICT, "error.plugin.not_enabled")
+    except PluginWebUIError as exc:
+        raise_app_error(status.HTTP_422_UNPROCESSABLE_ENTITY, "error.plugin.webui_action_failed", reason=str(exc))
+
+
+def _ensure_plugin_webui_available(record: InstalledPlugin) -> None:
+    if not isinstance(record.manifest_json.get("webui"), str):
+        raise_app_error(status.HTTP_404_NOT_FOUND, "error.plugin.webui_not_found")
+    if not record.is_enabled or not plugin_manager.is_loaded(record.plugin_id):
+        raise_app_error(status.HTTP_409_CONFLICT, "error.plugin.not_enabled")
 
 
 def _read_manifest_json_resource(record: InstalledPlugin, field_name: str) -> dict:

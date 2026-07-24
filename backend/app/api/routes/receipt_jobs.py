@@ -2,7 +2,7 @@ from fastapi import APIRouter
 
 from backend.app.api.deps import CurrentUser, DBSession
 from backend.app.api.serializers import serialize_receipt_job
-from backend.app.models.enums import AccessRole
+from backend.app.models.enums import AccessRole, ReceiptJobStatus
 from backend.app.schemas.receipt import ReceiptJobRead, ReceiptJobUpdate, ReceiptResultVersionRead
 from backend.app.services.access_service import require_ledger_role
 from backend.app.services.receipt_service import (
@@ -14,6 +14,7 @@ from backend.app.services.receipt_service import (
     retry_receipt_job,
     update_receipt_job_result,
 )
+from backend.app.tasks.scheduler import wake_receipt_job_poll
 
 router = APIRouter()
 
@@ -33,7 +34,10 @@ def get_job(ledger_id: int, job_id: int, db: DBSession, current_user: CurrentUse
 @router.post("/{job_id}/retry", response_model=ReceiptJobRead)
 def retry_job(ledger_id: int, job_id: int, db: DBSession, current_user: CurrentUser) -> ReceiptJobRead:
     require_ledger_role(db, current_user, ledger_id, AccessRole.EDITOR)
-    return serialize_receipt_job(retry_receipt_job(db, ledger_id, job_id))
+    job = retry_receipt_job(db, ledger_id, job_id)
+    if job.status == ReceiptJobStatus.QUEUED:
+        wake_receipt_job_poll()
+    return serialize_receipt_job(job)
 
 
 @router.patch("/{job_id}", response_model=ReceiptJobRead)

@@ -19,6 +19,25 @@ body {
   color: #264653;
 }
 
+.app-sidebar {
+  position: sticky !important;
+  top: 0;
+  height: 100dvh;
+  overflow: hidden;
+}
+
+.app-sidebar .ant-layout-sider-children {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.app-sidebar .ant-menu {
+  flex: 1 0 auto;
+}
+
 .app-header {
   display: flex;
   align-items: center;
@@ -107,6 +126,14 @@ body {
 .plugin-error-text {
   cursor: help;
   font-size: 12px;
+}
+
+.plugin-table-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  white-space: nowrap;
 }
 
 .note-suggestions-row {
@@ -259,6 +286,41 @@ body {
 
 .billweave-modal .ant-modal-body {
   padding-top: 16px;
+}
+
+.ant-modal-root .ant-modal-wrap {
+  overflow: hidden;
+}
+
+.ant-modal-root .ant-modal-wrap:not(.ant-modal-centered) .ant-modal {
+  top: 16px;
+}
+
+.ant-modal-root .ant-modal {
+  max-height: calc(100dvh - 32px);
+  padding-bottom: 0;
+}
+
+.ant-modal-root .ant-modal-content {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh - 32px);
+  overflow: hidden;
+}
+
+.ant-modal-root .ant-modal-header,
+.ant-modal-root .ant-modal-footer {
+  flex: 0 0 auto;
+}
+
+.ant-modal-root .ant-modal-body {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.plugin-configuration-modal .ant-modal-body {
+  padding-right: 20px;
 }
 
 .weights-box {
@@ -498,7 +560,8 @@ body {
 }
 
 .model-provider-meta,
-.model-profile-main {
+.model-profile-main,
+.model-grant-main {
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -519,6 +582,14 @@ body {
   gap: 16px;
   padding: 12px 0;
   border-top: 1px solid #f0f0f0;
+}
+
+.model-profile-actions {
+  flex-shrink: 0;
+}
+
+.model-editor-actions {
+  margin-top: 16px;
 }
 
 .model-grant-form {
@@ -576,6 +647,14 @@ body {
   flex-direction: column;
   gap: 8px;
   min-width: 0;
+}
+
+.receipt-parse-assistant__controls {
+  flex: 0 0 auto;
+}
+
+.receipt-parse-assistant__provider-select {
+  min-width: 220px;
 }
 
 .receipt-parse-assistant__summary-title {
@@ -734,6 +813,21 @@ body {
   .receipt-parse-assistant__assignment-grid {
     grid-template-columns: 1fr;
     flex-direction: column;
+  }
+
+  .receipt-parse-assistant.mobile .receipt-parse-assistant__summary-main,
+  .receipt-parse-assistant.mobile .receipt-parse-assistant__controls,
+  .receipt-parse-assistant.mobile .receipt-parse-assistant__controls > .ant-space-item,
+  .receipt-parse-assistant.mobile .receipt-parse-assistant__provider-select {
+    width: 100%;
+  }
+
+  .receipt-parse-assistant.mobile .receipt-parse-assistant__controls {
+    align-items: stretch;
+  }
+
+  .receipt-parse-assistant.mobile .receipt-parse-assistant__provider-select {
+    min-width: 0;
   }
 
   .receipt-parse-assistant__file-tag {

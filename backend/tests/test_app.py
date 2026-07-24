@@ -295,6 +295,150 @@ def test_personal_model_provider_keeps_secrets_write_only_and_requires_plugin_gr
     assert available[0]["is_default"] is True
 
 
+def test_personal_model_profile_enabled_state_can_be_toggled(client):
+    initialize_superadmin(client)
+    connection_response = client.post(
+        "/api/model-providers",
+        json={
+            "name": "Toggle API",
+            "base_url": "https://models.example.com/v1",
+            "api_key": "private-key",
+        },
+    )
+    assert connection_response.status_code == 201, connection_response.text
+    connection = connection_response.json()["connection"]
+    profile_response = client.post(
+        f"/api/model-providers/{connection['id']}/profiles",
+        json=_create_model_profile_payload(),
+    )
+    assert profile_response.status_code == 201, profile_response.text
+    profile = profile_response.json()
+
+    disable_response = client.patch(
+        f"/api/model-providers/profiles/{profile['id']}/enabled",
+        json={"is_enabled": False},
+    )
+    assert disable_response.status_code == 200, disable_response.text
+    assert disable_response.json()["is_enabled"] is False
+
+    enable_response = client.patch(
+        f"/api/model-providers/profiles/{profile['id']}/enabled",
+        json={"is_enabled": True},
+    )
+    assert enable_response.status_code == 200, enable_response.text
+    assert enable_response.json()["is_enabled"] is True
+    listed_profile = client.get("/api/model-providers").json()[0]["profiles"][0]
+    assert listed_profile["is_enabled"] is True
+
+
+def test_failed_model_connection_test_reports_latency(client, monkeypatch):
+    from backend.app.services import model_testing_service
+    from backend.app.services.model_gateway import ModelGatewayError
+
+    initialize_superadmin(client)
+    connection_response = client.post(
+        "/api/model-providers",
+        json={
+            "name": "Unavailable API",
+            "base_url": "https://models.example.com/v1",
+            "api_key": "private-key",
+        },
+    )
+    connection = connection_response.json()["connection"]
+    profile_response = client.post(
+        f"/api/model-providers/{connection['id']}/profiles",
+        json=_create_model_profile_payload(),
+    )
+    profile = profile_response.json()
+
+    async def fail_connection_test(*_args, **_kwargs):
+        raise ModelGatewayError("error.model.connect_failed")
+
+    monkeypatch.setattr(model_testing_service, "test_model_profile", fail_connection_test)
+    response = client.post(
+        f"/api/model-providers/profiles/{profile['id']}/test",
+        json={"kind": "connection"},
+    )
+
+    assert response.status_code == 200, response.text
+    assert response.json()["status"] == "failed"
+    assert response.json()["latency_ms"] is not None
+    assert response.json()["latency_ms"] >= 0
+
+
+def test_shared_model_plugin_grant_updates_are_persisted(client):
+    initialize_superadmin(client)
+    enable_test_receipt_recognizer(client)
+    first_user = client.post(
+        "/api/users",
+        json={"username": "grant-first", "password": "password123", "permission_group": "user"},
+    ).json()
+    second_user = client.post(
+        "/api/users",
+        json={"username": "grant-second", "password": "password123", "permission_group": "user"},
+    ).json()
+    connection_response = client.post(
+        "/api/system/model-providers",
+        json={
+            "name": "Grant update API",
+            "base_url": "https://shared.example.com/v1",
+            "api_key_env_var": "BILLWEAVE_MODEL_KEY_SHARED",
+        },
+    )
+    assert connection_response.status_code == 201, connection_response.text
+    connection = connection_response.json()["connection"]
+    profile_response = client.post(
+        f"/api/system/model-providers/{connection['id']}/profiles",
+        json=_create_model_profile_payload("Grant model", "grant-model"),
+    )
+    assert profile_response.status_code == 201, profile_response.text
+    profile = profile_response.json()
+
+    create_response = client.put(
+        f"/api/system/model-providers/profiles/{profile['id']}/grants",
+        json={
+            "plugin_id": "test-receipt-recognizer",
+            "permission_groups": ["user"],
+            "allowed_user_ids": [first_user["id"]],
+            "denied_user_ids": [],
+            "is_default": False,
+            "daily_request_limit": 10,
+        },
+    )
+    assert create_response.status_code == 200, create_response.text
+
+    update_response = client.put(
+        f"/api/system/model-providers/profiles/{profile['id']}/grants",
+        json={
+            "plugin_id": "test-receipt-recognizer",
+            "permission_groups": ["admin"],
+            "allowed_user_ids": [second_user["id"]],
+            "denied_user_ids": [first_user["id"]],
+            "is_default": True,
+            "daily_request_limit": 25,
+            "per_user_daily_token_limit": 5000,
+        },
+    )
+    assert update_response.status_code == 200, update_response.text
+    expected = {
+        "permission_groups": ["admin"],
+        "allowed_user_ids": [second_user["id"]],
+        "denied_user_ids": [first_user["id"]],
+        "is_default": True,
+        "daily_request_limit": 25,
+        "per_user_daily_token_limit": 5000,
+    }
+    updated = update_response.json()
+    for key, value in expected.items():
+        assert updated[key] == value
+
+    grants_response = client.get(f"/api/system/model-providers/profiles/{profile['id']}/grants")
+    assert grants_response.status_code == 200, grants_response.text
+    persisted = grants_response.json()[0]
+    for key, value in expected.items():
+        assert persisted[key] == value
+
+
 def test_personal_model_provider_cannot_reference_environment_or_private_network(client):
     initialize_superadmin(client)
     response = client.post(

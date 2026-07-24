@@ -49,6 +49,10 @@ class PluginConfigurationStore(Protocol):
         ...
 
 
+class PluginWebUIError(RuntimeError):
+    """A user-facing validation error raised by a plugin WebUI action."""
+
+
 @dataclass(frozen=True)
 class PluginContext:
     plugin_id: str
@@ -75,6 +79,11 @@ class BillWeavePlugin:
 
     def on_unload(self) -> None:
         pass
+
+    def handle_webui_action(self, action: str, payload: dict[str, Any]) -> dict[str, Any]:
+        """Handle an authenticated administrator request from this plugin's WebUI."""
+        del action, payload
+        raise PluginWebUIError("This plugin does not provide WebUI actions.")
 
 
 @dataclass(frozen=True)

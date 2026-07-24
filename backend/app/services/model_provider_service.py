@@ -231,6 +231,26 @@ def update_model_profile(
     return serialize_model_profile(profile)
 
 
+def update_model_profile_enabled(
+    db: Session,
+    actor: User,
+    profile_id: int,
+    is_enabled: bool,
+    *,
+    shared: bool,
+) -> ModelProfileRead:
+    profile = get_managed_profile(db, actor, profile_id, shared=shared)
+    if profile.is_enabled == is_enabled:
+        return serialize_model_profile(profile)
+    profile.is_enabled = is_enabled
+    profile.revision += 1
+    profile.updated_at = utcnow()
+    _invalidate_consents(db, profile_id=profile.id)
+    db.commit()
+    db.refresh(profile)
+    return serialize_model_profile(profile)
+
+
 def soft_delete_model_profile(
     db: Session,
     actor: User,
@@ -272,11 +292,13 @@ def upsert_model_grant(
         if payload.permission_groups or payload.denied_user_ids or set(payload.allowed_user_ids) - {actor.id}:
             raise_app_error(status.HTTP_403_FORBIDDEN, "error.model.personal_grant_scope")
         allowed_user_ids = [actor.id]
+        denied_user_ids: list[int] = []
         permission_groups: list[str] = []
     else:
         allowed_user_ids = list(dict.fromkeys(payload.allowed_user_ids))
+        denied_user_ids = list(dict.fromkeys(payload.denied_user_ids))
         permission_groups = [item.value for item in dict.fromkeys(payload.permission_groups)]
-        _validate_users(db, allowed_user_ids + payload.denied_user_ids)
+        _validate_users(db, allowed_user_ids + denied_user_ids)
 
     grant = db.scalar(
         select(ModelPluginGrant)
@@ -308,11 +330,7 @@ def upsert_model_grant(
     grant.per_user_daily_token_limit = payload.per_user_daily_token_limit
     grant.per_user_daily_cost_limit = payload.per_user_daily_cost_limit
     grant.updated_at = now
-    grant.user_rules.clear()
-    for user_id in allowed_user_ids:
-        grant.user_rules.append(ModelPluginGrantUser(user_id=user_id, effect=ModelGrantEffect.ALLOW))
-    for user_id in payload.denied_user_ids if shared else []:
-        grant.user_rules.append(ModelPluginGrantUser(user_id=user_id, effect=ModelGrantEffect.DENY))
+    _replace_grant_user_rules(grant, allowed_user_ids, denied_user_ids)
     if payload.is_default:
         _clear_other_defaults(db, grant, owner_user_id=profile.connection.owner_user_id)
     db.commit()
@@ -696,6 +714,28 @@ def _validate_users(db: Session, user_ids: list[int]) -> None:
     found = set(db.scalars(select(User.id).where(User.id.in_(unique_ids))).all())
     if found != unique_ids:
         raise_app_error(status.HTTP_422_UNPROCESSABLE_ENTITY, "error.model.user_not_found")
+
+
+def _replace_grant_user_rules(
+    grant: ModelPluginGrant,
+    allowed_user_ids: list[int],
+    denied_user_ids: list[int],
+) -> None:
+    desired = {
+        **{user_id: ModelGrantEffect.ALLOW for user_id in allowed_user_ids},
+        **{user_id: ModelGrantEffect.DENY for user_id in denied_user_ids},
+    }
+    existing = {rule.user_id: rule for rule in grant.user_rules}
+
+    for user_id, rule in list(existing.items()):
+        effect = desired.pop(user_id, None)
+        if effect is None:
+            grant.user_rules.remove(rule)
+        else:
+            rule.effect = effect
+
+    for user_id, effect in desired.items():
+        grant.user_rules.append(ModelPluginGrantUser(user_id=user_id, effect=effect))
 
 
 def _clear_other_defaults(db: Session, current: ModelPluginGrant, *, owner_user_id: int | None) -> None:

@@ -6,6 +6,7 @@ from backend.app.plugins.contracts import (
     PluginModelGateway,
     PluginModelRequest,
     PluginModelResponse,
+    PluginWebUIError,
 )
 from backend.app.plugins.receipt_recognition import (
     RECEIPT_RECOGNIZER_CAPABILITY,
@@ -23,6 +24,7 @@ __all__ = [
     "PluginModelGateway",
     "PluginModelRequest",
     "PluginModelResponse",
+    "PluginWebUIError",
     "RECEIPT_RECOGNIZER_CAPABILITY",
     "ReceiptRecognitionError",
     "ReceiptRecognitionRequest",

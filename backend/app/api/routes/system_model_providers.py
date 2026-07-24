@@ -8,6 +8,7 @@ from backend.app.schemas.model_provider import (
     ModelPluginGrantRead,
     ModelPluginGrantUpdate,
     ModelProfileCreate,
+    ModelProfileEnabledUpdate,
     ModelProfileRead,
     ModelProfileUpdate,
     ModelProviderBundleRead,
@@ -25,6 +26,7 @@ from backend.app.services.model_provider_service import (
     soft_delete_model_profile,
     soft_delete_provider_connection,
     update_model_profile,
+    update_model_profile_enabled,
     update_provider_connection,
     upsert_model_grant,
 )
@@ -96,6 +98,22 @@ def put_shared_model_profile(
     current_user: SuperadminUser,
 ) -> ModelProfileRead:
     return update_model_profile(db, current_user, profile_id, payload, shared=True)
+
+
+@router.patch("/profiles/{profile_id}/enabled", response_model=ModelProfileRead)
+def patch_shared_model_profile_enabled(
+    profile_id: int,
+    payload: ModelProfileEnabledUpdate,
+    db: DBSession,
+    current_user: SuperadminUser,
+) -> ModelProfileRead:
+    return update_model_profile_enabled(
+        db,
+        current_user,
+        profile_id,
+        payload.is_enabled,
+        shared=True,
+    )
 
 
 @router.delete("/profiles/{profile_id}", response_model=MessageResponse)

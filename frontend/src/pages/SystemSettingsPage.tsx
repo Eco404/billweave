@@ -1,12 +1,9 @@
 import {
   DeleteOutlined,
-  PauseCircleOutlined,
-  PlayCircleOutlined,
-  ReloadOutlined,
   SettingOutlined,
   UploadOutlined,
 } from '@ant-design/icons';
-import { Alert, Button, Card, Checkbox, Empty, Modal, Result, Space, Table, Tag, Tooltip, Typography } from 'antd';
+import { Alert, Button, Card, Checkbox, Empty, Modal, Result, Space, Switch, Table, Tag, Tooltip, Typography } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { useRef, useState } from 'react';
 
@@ -93,27 +90,9 @@ export function SystemSettingsPage({ user }: SystemSettingsPageProps) {
     {
       title: t('ui.common.actions'),
       key: 'actions',
-      width: 260,
+      width: 280,
       render: (_, plugin) => (
-        <Space wrap>
-          {!plugin.is_loaded ? (
-            <Button
-              icon={plugin.runtime_state === 'error' ? <ReloadOutlined /> : <PlayCircleOutlined />}
-              loading={management.enableMutation.isPending && management.enableMutation.variables === plugin.plugin_id}
-              onClick={() => management.enableMutation.mutate(plugin.plugin_id)}
-            >
-              {plugin.runtime_state === 'error' ? t('ui.system.retry_enable') : t('ui.system.enable')}
-            </Button>
-          ) : null}
-          {plugin.is_enabled ? (
-            <Button
-              icon={<PauseCircleOutlined />}
-              loading={management.disableMutation.isPending && management.disableMutation.variables === plugin.plugin_id}
-              onClick={() => management.disableMutation.mutate(plugin.plugin_id)}
-            >
-              {t('ui.system.disable')}
-            </Button>
-          ) : null}
+        <div className="plugin-table-actions">
           {plugin.has_system_config ? (
             <Button icon={<SettingOutlined />} onClick={() => setConfigTarget(plugin)}>
               {t('ui.system.configure')}
@@ -122,7 +101,21 @@ export function SystemSettingsPage({ user }: SystemSettingsPageProps) {
           <Button danger icon={<DeleteOutlined />} onClick={() => setUninstallTarget(plugin)}>
             {t('ui.system.uninstall')}
           </Button>
-        </Space>
+          <Tooltip title={plugin.runtime_state === 'error' ? plugin.last_error : undefined}>
+            <Switch
+              checked={plugin.runtime_state === 'enabled'}
+              loading={
+                (management.enableMutation.isPending && management.enableMutation.variables === plugin.plugin_id)
+                || (management.disableMutation.isPending && management.disableMutation.variables === plugin.plugin_id)
+              }
+              aria-label={plugin.runtime_state === 'enabled' ? t('ui.system.disable') : t('ui.system.enable')}
+              onChange={(checked) => {
+                if (checked) management.enableMutation.mutate(plugin.plugin_id);
+                else management.disableMutation.mutate(plugin.plugin_id);
+              }}
+            />
+          </Tooltip>
+        </div>
       ),
     },
   ];
@@ -182,8 +175,10 @@ export function SystemSettingsPage({ user }: SystemSettingsPageProps) {
       <Modal
         open={Boolean(configTarget)}
         title={`${t('ui.system.configure')} · ${configTarget?.name ?? ''}`}
+        width={800}
         footer={null}
         destroyOnClose
+        wrapClassName="billweave-modal plugin-configuration-modal"
         onCancel={() => setConfigTarget(null)}
       >
         {configTarget ? <PluginConfigurationEditor pluginId={configTarget.plugin_id} scope="system" /> : null}

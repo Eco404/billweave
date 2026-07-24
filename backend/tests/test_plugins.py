@@ -28,6 +28,7 @@ def build_plugin_archive(
     module_source: str | None = None,
     wrapper: str | None = None,
     extra_files: dict[str, str] | None = None,
+    manifest_extra: dict | None = None,
 ) -> bytes:
     manifest = {
         "id": plugin_id,
@@ -39,6 +40,7 @@ def build_plugin_archive(
         "billweave_version": ">=0.1.0,<1.0.0",
         "capabilities": ["test.lifecycle"],
     }
+    manifest.update(manifest_extra or {})
     source = module_source or """
 from backend.app.plugins import BillWeavePlugin
 
@@ -207,3 +209,43 @@ def test_plugin_duplicate_install_is_rejected(client: TestClient) -> None:
     duplicate_response = install(client, archive)
 
     assert duplicate_response.status_code == 409, duplicate_response.text
+
+
+def test_enabled_plugin_webui_actions_are_authenticated_and_delegated(client: TestClient) -> None:
+    initialize_superadmin(client)
+    source = """
+from backend.app.plugins import BillWeavePlugin, PluginWebUIError
+
+class Plugin(BillWeavePlugin):
+    def handle_webui_action(self, action, payload):
+        if action != "echo":
+            raise PluginWebUIError("Unsupported action")
+        return {"echo": payload}
+"""
+    archive = build_plugin_archive(
+        module_source=source,
+        manifest_extra={"webui": "webui.html"},
+        extra_files={"webui.html": "<!doctype html><title>Demo</title>"},
+    )
+    assert install(client, archive).status_code == 201
+
+    assert client.get("/api/system/plugins/demo-plugin/webui").status_code == 409
+    assert client.post(
+        "/api/system/plugins/demo-plugin/webui/actions/echo",
+        json={"payload": {"value": 1}},
+    ).status_code == 409
+
+    assert client.post("/api/system/plugins/demo-plugin/enable").status_code == 200
+    assert client.get("/api/system/plugins/demo-plugin/webui").status_code == 200
+    action_response = client.post(
+        "/api/system/plugins/demo-plugin/webui/actions/echo",
+        json={"payload": {"value": 1}},
+    )
+    assert action_response.status_code == 200, action_response.text
+    assert action_response.json() == {"data": {"echo": {"value": 1}}}
+
+    invalid_response = client.post(
+        "/api/system/plugins/demo-plugin/webui/actions/UPPERCASE",
+        json={"payload": {}},
+    )
+    assert invalid_response.status_code == 422

@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import time
+
 from sqlalchemy.orm import Session
 
 from backend.app.core.security import utcnow
@@ -39,6 +41,7 @@ async def run_profile_test(
     profile = get_managed_profile(db, actor, profile_id, shared=shared)
     if kind == "capability":
         return await _run_capability_test(db, actor, profile)
+    test_started = time.perf_counter()
     try:
         message, latency_ms = await test_model_profile(profile, kind)
         status_value = ModelTestStatus.PASSED
@@ -47,7 +50,7 @@ async def run_profile_test(
         error_code = None
     except ModelGatewayError as exc:
         message = exc.code
-        latency_ms = None
+        latency_ms = int((time.perf_counter() - test_started) * 1000)
         status_value = ModelTestStatus.FAILED
         if kind in {"vision", "tools", "json_schema"}:
             profile.fetched_capabilities = {**(profile.fetched_capabilities or {}), kind: "unsupported"}

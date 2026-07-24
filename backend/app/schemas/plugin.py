@@ -1,6 +1,8 @@
 from datetime import datetime
 from typing import Any, Literal
 
+from pydantic import Field
+
 from backend.app.schemas.common import APIModel
 
 
@@ -35,6 +37,14 @@ class PluginConfigurationRead(APIModel):
 
 class PluginConfigurationUpdate(APIModel):
     values: dict[str, Any]
+
+
+class PluginWebUIActionRequest(APIModel):
+    payload: dict[str, Any] = Field(default_factory=dict)
+
+
+class PluginWebUIActionResponse(APIModel):
+    data: dict[str, Any]
 
 
 class RuntimeCapabilityProviderRead(APIModel):

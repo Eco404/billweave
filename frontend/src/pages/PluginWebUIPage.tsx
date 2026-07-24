@@ -19,7 +19,9 @@ export function PluginWebUIPage() {
   const plugin = pluginsQuery.data?.find((item) => item.plugin_id === pluginId);
 
   if (pluginsQuery.isLoading) return <Spin />;
-  if (!plugin?.has_webui) return <Result status="404" title={t('ui.system.webui_not_found')} />;
+  if (!plugin?.has_webui || plugin.runtime_state !== 'enabled') {
+    return <Result status="404" title={t('ui.system.webui_not_found')} />;
+  }
   return (
     <Card
       className="page-card plugin-webui-card"

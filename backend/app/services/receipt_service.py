@@ -1,3 +1,4 @@
+import logging
 from datetime import timedelta
 from pathlib import Path
 
@@ -28,10 +29,12 @@ from backend.app.services.model_provider_service import (
     assert_external_data_consent,
     resolve_available_model_profile_id,
 )
+from backend.app.tasks.events import task_event_broker
 
 
 UNBOUND_ATTACHMENT_TTL_HOURS = 24
 ALLOWED_RECEIPT_EXTENSIONS = {".pdf", ".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp", ".tif", ".tiff", ".heic", ".heif"}
+logger = logging.getLogger(__name__)
 
 
 def _validate_upload_file(upload: UploadFile) -> None:
@@ -203,6 +206,7 @@ def _process_receipt_job(db: Session, job: ReceiptParseJob, attachment: Attachme
         )
         db.commit()
         db.refresh(job)
+        _publish_receipt_job_update(job)
         return job
     except ReceiptRecognitionError as exc:
         error_code = exc.code
@@ -215,7 +219,25 @@ def _process_receipt_job(db: Session, job: ReceiptParseJob, attachment: Attachme
     job.updated_at = utcnow()
     db.commit()
     db.refresh(job)
+    _publish_receipt_job_update(job)
     return job
+
+
+def _publish_receipt_job_update(job: ReceiptParseJob) -> None:
+    try:
+        task_event_broker.publish(
+            "receipt_job.updated",
+            user_id=job.requested_by_user_id,
+            payload={
+                "job_id": job.id,
+                "ledger_id": job.ledger_id,
+                "attachment_id": job.attachment_id,
+                "status": job.status.value,
+                "updated_at": job.updated_at.isoformat(),
+            },
+        )
+    except Exception:
+        logger.exception("Failed to publish receipt job event for job %s", job.id)
 
 
 def _latest_attachment_job(attachment: Attachment) -> ReceiptParseJob | None:

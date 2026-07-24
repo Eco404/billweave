@@ -8,6 +8,7 @@ import type { ApiMessageResponse, CurrentUser, SetupStatus } from '../api/types'
 import { setLocale } from '../i18n';
 import { LoginPage } from '../pages/LoginPage';
 import { SetupPage } from '../pages/SetupPage';
+import { TaskEventsProvider } from './TaskEvents';
 
 interface SessionBootstrapProps {
   children: (props: { user: CurrentUser; onLogout: () => Promise<void> }) => ReactNode;
@@ -70,5 +71,11 @@ export function SessionBootstrap({ children }: SessionBootstrapProps) {
     );
   }
 
-  return <AntApp>{children({ user: sessionQuery.data, onLogout: handleLogout })}</AntApp>;
+  return (
+    <AntApp>
+      <TaskEventsProvider>
+        {children({ user: sessionQuery.data, onLogout: handleLogout })}
+      </TaskEventsProvider>
+    </AntApp>
+  );
 }

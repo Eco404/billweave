@@ -132,7 +132,9 @@ export function MobileShell({ user, onLogout }: MobileShellProps) {
     queryFn: () => api.get<InstalledPlugin[]>('/system/plugins'),
     enabled: canManagePermissionGroups,
   });
-  const webuiPlugins = (pluginsQuery.data ?? []).filter((plugin) => plugin.has_webui);
+  const webuiPlugins = (pluginsQuery.data ?? []).filter(
+    (plugin) => plugin.has_webui && plugin.runtime_state === 'enabled',
+  );
 
   const menuItems = useMemo(
     () => [
@@ -164,14 +166,8 @@ export function MobileShell({ user, onLogout }: MobileShellProps) {
       ...(canManagePermissionGroups
         ? [{ key: '/mobile/system', icon: <ControlOutlined />, label: t('ui.shell.system'), to: '/mobile/system' }]
         : []),
-      ...webuiPlugins.map((plugin) => ({
-        key: `/mobile/system/plugins/${plugin.plugin_id}`,
-        icon: <AppstoreOutlined />,
-        label: plugin.name,
-        to: `/mobile/system/plugins/${plugin.plugin_id}`,
-      })),
     ],
-    [canManagePermissionGroups, canManageUsers, currentLedgerId, t, webuiPlugins],
+    [canManagePermissionGroups, canManageUsers, currentLedgerId, t],
   );
 
   return (
@@ -218,6 +214,32 @@ export function MobileShell({ user, onLogout }: MobileShellProps) {
                   </Link>
                 );
               })}
+              {webuiPlugins.length > 0 ? (
+                <details
+                  className="mobile-drawer-plugin-pages"
+                  open={location.pathname.startsWith('/mobile/system/plugins/') || undefined}
+                >
+                  <summary className="mobile-drawer-link">
+                    <span className="mobile-drawer-link-icon"><AppstoreOutlined /></span>
+                    <span>{t('ui.system.plugin_pages')}</span>
+                  </summary>
+                  <div className="mobile-drawer-plugin-children">
+                    {webuiPlugins.map((plugin) => {
+                      const path = `/mobile/system/plugins/${plugin.plugin_id}`;
+                      return (
+                        <Link
+                          key={plugin.plugin_id}
+                          to={path}
+                          className={`mobile-drawer-link${location.pathname === path ? ' active' : ''}`}
+                          onClick={() => setDrawerOpen(false)}
+                        >
+                          <span>{plugin.name}</span>
+                        </Link>
+                      );
+                    })}
+                  </div>
+                </details>
+              ) : null}
             </div>
 
             <Button

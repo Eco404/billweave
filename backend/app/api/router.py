@@ -3,6 +3,7 @@ from fastapi import APIRouter
 from backend.app.api.routes import (
     attachments,
     auth,
+    events,
     expense_drafts,
     expenses,
     ledger_members,
@@ -23,6 +24,7 @@ from backend.app.api.routes import (
 api_router = APIRouter()
 api_router.include_router(setup.router, prefix="/setup", tags=["setup"])
 api_router.include_router(auth.router, prefix="/auth", tags=["auth"])
+api_router.include_router(events.router, tags=["events"])
 api_router.include_router(users.router, prefix="/users", tags=["users"])
 api_router.include_router(user_groups.router, prefix="/user-groups", tags=["user-groups"])
 api_router.include_router(system_capabilities.router, prefix="/system/capabilities", tags=["system-capabilities"])

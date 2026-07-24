@@ -25,6 +25,7 @@ import {
   Spin,
   Switch,
   Tag,
+  Tooltip,
   Typography,
 } from 'antd';
 import { useMemo, useState } from 'react';
@@ -45,6 +46,7 @@ import {
   type ModelProfilePayload,
   useModelProviderManagement,
 } from '../app/modelProviders';
+import { formatPermissionGroup } from '../app/format';
 import { useRuntimeCapabilities } from '../app/pluginCapabilities';
 import { useI18n } from '../i18n';
 
@@ -107,6 +109,7 @@ export function ModelProviderManager({ shared, compact = false }: ModelProviderM
   const [connectionEditor, setConnectionEditor] = useState<ModelProviderBundle | 'new' | null>(null);
   const [profileEditor, setProfileEditor] = useState<ProfileEditorState | null>(null);
   const [grantProfile, setGrantProfile] = useState<ModelProfile | null>(null);
+  const [grantEditor, setGrantEditor] = useState<ModelPluginGrant | 'new' | null>(null);
   const [catalogs, setCatalogs] = useState<Record<number, ModelCatalog>>({});
 
   const pluginOptions = useMemo(
@@ -233,7 +236,7 @@ export function ModelProviderManager({ shared, compact = false }: ModelProviderM
       daily_cost_limit: values.daily_cost_limit ?? null,
       privacy_notice_enabled: values.privacy_notice_enabled ?? null,
       privacy_notice: values.privacy_notice || null,
-      is_enabled: Boolean(values.is_enabled),
+      is_enabled: profileEditor.profile?.is_enabled ?? true,
     } as ModelProfilePayload;
     if (profileEditor.profile) {
       await management.updateProfileMutation.mutateAsync({ profileId: profileEditor.profile.id, payload });
@@ -243,21 +246,29 @@ export function ModelProviderManager({ shared, compact = false }: ModelProviderM
     setProfileEditor(null);
   };
 
-  const openGrantEditor = (profile: ModelProfile, grant?: ModelPluginGrant) => {
+  const openGrantManager = (profile: ModelProfile) => {
     setGrantProfile(profile);
+    setGrantEditor(null);
+  };
+
+  const openGrantEditor = (grant?: ModelPluginGrant) => {
+    grantForm.resetFields();
     grantForm.setFieldsValue(
       grant ?? {
-        plugin_id: pluginOptions[0]?.plugin_id,
+        plugin_id: pluginOptions.find(
+          (plugin) => !(grantsQuery.data ?? []).some((item) => item.plugin_id === plugin.plugin_id),
+        )?.plugin_id,
         permission_groups: shared ? ['user'] : [],
         allowed_user_ids: [],
         denied_user_ids: [],
         is_default: false,
       },
     );
+    setGrantEditor(grant ?? 'new');
   };
 
   const saveGrant = async () => {
-    if (!grantProfile) return;
+    if (!grantProfile || !grantEditor) return;
     const values = await grantForm.validateFields();
     const payload: ModelGrantPayload = {
       plugin_id: values.plugin_id,
@@ -276,7 +287,7 @@ export function ModelProviderManager({ shared, compact = false }: ModelProviderM
     };
     await management.upsertGrantMutation.mutateAsync({ profileId: grantProfile.id, payload });
     await grantsQuery.refetch();
-    setGrantProfile(null);
+    setGrantEditor(null);
   };
 
   if (management.providersQuery.isLoading) {
@@ -324,7 +335,7 @@ export function ModelProviderManager({ shared, compact = false }: ModelProviderM
                 </>
               ),
             }]} />
-            <Space>
+            <Space className="model-editor-actions">
               <Button type="primary" loading={management.createConnectionMutation.isPending || management.updateConnectionMutation.isPending} onClick={saveConnection}>{t('ui.common.save')}</Button>
               <Button onClick={() => setConnectionEditor(null)}>{t('ui.common.cancel')}</Button>
             </Space>
@@ -338,9 +349,10 @@ export function ModelProviderManager({ shared, compact = false }: ModelProviderM
           className="model-provider-card"
           title={<Space wrap><ApiOutlined /><span>{bundle.connection.name}</span>{bundle.connection.is_enabled ? <Tag color="green">{t('ui.common.status_active')}</Tag> : <Tag>{t('ui.common.status_inactive')}</Tag>}</Space>}
           extra={<Space wrap>
-            <Button icon={<ReloadOutlined />} loading={management.fetchModelsMutation.isPending && management.fetchModelsMutation.variables === bundle.connection.id} onClick={async () => {
-              const catalog = await management.fetchModelsMutation.mutateAsync(bundle.connection.id);
-              setCatalogs((current) => ({ ...current, [bundle.connection.id]: catalog }));
+            <Button icon={<ReloadOutlined />} loading={management.fetchModelsMutation.isPending && management.fetchModelsMutation.variables === bundle.connection.id} onClick={() => {
+              management.fetchModelsMutation.mutate(bundle.connection.id, {
+                onSuccess: (catalog) => setCatalogs((current) => ({ ...current, [bundle.connection.id]: catalog })),
+              });
             }}>{t('ui.model.fetch_models')}</Button>
             <Button icon={<EditOutlined />} onClick={() => openConnectionEditor(bundle)}>{t('ui.common.edit')}</Button>
             <Popconfirm title={t('ui.model.delete_provider_confirm')} onConfirm={() => management.deleteConnectionMutation.mutate(bundle.connection.id)}>
@@ -364,18 +376,23 @@ export function ModelProviderManager({ shared, compact = false }: ModelProviderM
                     <Space wrap>
                       <Typography.Text strong>{profile.name}</Typography.Text>
                       <Typography.Text code>{profile.model_id}</Typography.Text>
-                      {!profile.is_enabled ? <Tag>{t('ui.common.status_inactive')}</Tag> : null}
                     </Space>
                     <Space size={[4, 4]} wrap>
                       {Object.entries(profile.effective_capabilities).map(([name, state]) => <Tag key={name} color={state === 'supported' ? 'green' : state === 'unsupported' ? 'red' : 'default'}>{name}: {t(`ui.model.capability.${state}`)}</Tag>)}
                     </Space>
                   </div>
-                  <Space wrap>
-                    <Button icon={<SafetyCertificateOutlined />} onClick={() => openGrantEditor(profile)}>{t('ui.model.authorization')}</Button>
+                  <Space className="model-profile-actions" wrap>
+                    <Button icon={<SafetyCertificateOutlined />} onClick={() => openGrantManager(profile)}>{t('ui.model.authorization')}</Button>
                     <Button icon={<ExperimentOutlined />} loading={management.testProfileMutation.isPending && management.testProfileMutation.variables?.profileId === profile.id} onClick={() => management.testProfileMutation.mutate({ profileId: profile.id, kind: 'connection' })}>{t('ui.model.test_connection')}</Button>
-                    <Button icon={<ExperimentOutlined />} loading={management.testProfileMutation.isPending && management.testProfileMutation.variables?.profileId === profile.id && management.testProfileMutation.variables?.kind === 'capability'} onClick={() => management.testProfileMutation.mutate({ profileId: profile.id, kind: 'capability' })}>{t('ui.model.test_capability')}</Button>
                     <Button icon={<EditOutlined />} onClick={() => openProfileEditor(bundle.connection.id, profile)} />
                     <Popconfirm title={t('ui.model.delete_model_confirm')} onConfirm={() => management.deleteProfileMutation.mutate(profile.id)}><Button danger icon={<DeleteOutlined />} /></Popconfirm>
+                    <Tooltip title={profile.is_enabled ? t('ui.common.status_active') : t('ui.common.status_inactive')}>
+                      <Switch
+                        checked={profile.is_enabled}
+                        loading={management.setProfileEnabledMutation.isPending && management.setProfileEnabledMutation.variables?.profileId === profile.id}
+                        onChange={(checked) => management.setProfileEnabledMutation.mutate({ profileId: profile.id, isEnabled: checked })}
+                      />
+                    </Tooltip>
                   </Space>
                 </div>
               ))}
@@ -441,35 +458,73 @@ export function ModelProviderManager({ shared, compact = false }: ModelProviderM
                   <Form.Item name="extra_body_json" label={t('ui.model.extra_body')}><Input.TextArea autoSize={{ minRows: 3, maxRows: 10 }} /></Form.Item>
                   {shared ? <Form.Item name="privacy_notice_enabled" label={t('ui.model.privacy_prompt')}><Select allowClear options={[{ value: true, label: t('ui.common.yes') }, { value: false, label: t('ui.common.no') }]} /></Form.Item> : null}
                   {shared ? <Form.Item name="privacy_notice" label={t('ui.model.privacy_notice')}><Input.TextArea autoSize /></Form.Item> : null}
-                  <Form.Item name="is_enabled" valuePropName="checked"><Switch /> <span>{t('ui.common.status_active')}</span></Form.Item>
                 </>
               ),
             }]} />
-            <Space><Button type="primary" onClick={saveProfile}>{t('ui.common.save')}</Button><Button onClick={() => setProfileEditor(null)}>{t('ui.common.cancel')}</Button></Space>
+            <Space className="model-editor-actions"><Button type="primary" onClick={saveProfile}>{t('ui.common.save')}</Button><Button onClick={() => setProfileEditor(null)}>{t('ui.common.cancel')}</Button></Space>
           </Form>
         </Card>
       ) : null}
 
       {grantProfile ? (
-        <Card size="small" title={`${t('ui.model.authorization')} · ${grantProfile.name}`}>
+        <Card
+          size="small"
+          title={`${t('ui.model.authorization')} · ${grantProfile.name}`}
+          extra={(
+            <Space>
+              <Button
+                size="small"
+                icon={<PlusOutlined />}
+                disabled={grantsQuery.isLoading || pluginOptions.every(
+                  (plugin) => (grantsQuery.data ?? []).some((grant) => grant.plugin_id === plugin.plugin_id),
+                )}
+                onClick={() => openGrantEditor()}
+              >
+                {t('ui.model.add_authorization')}
+              </Button>
+              <Button size="small" onClick={() => setGrantProfile(null)}>{t('ui.common.close')}</Button>
+            </Space>
+          )}
+        >
           {grantsQuery.data?.length ? <div className="model-grant-list">{grantsQuery.data.map((grant) => (
             <div key={grant.id} className="model-grant-row">
-              <Space wrap><Typography.Text strong>{grant.plugin_id}</Typography.Text>{grant.is_default ? <Tag color="blue">{t('ui.model.default')}</Tag> : null}</Space>
-              <Space><Button size="small" icon={<EditOutlined />} onClick={() => openGrantEditor(grantProfile, grant)} /><Popconfirm title={t('ui.model.delete_grant_confirm')} onConfirm={async () => { await management.deleteGrantMutation.mutateAsync({ profileId: grantProfile.id, pluginId: grant.plugin_id }); await grantsQuery.refetch(); }}><Button size="small" danger icon={<DeleteOutlined />} /></Popconfirm></Space>
+              <div className="model-grant-main">
+                <Space wrap>
+                  <Typography.Text strong>{grant.plugin_id}</Typography.Text>
+                  {grant.is_default ? <Tag color="blue">{t('ui.model.default')}</Tag> : null}
+                </Space>
+                {shared && grant.permission_groups.length > 0 ? (
+                  <Space size={[4, 4]} wrap>
+                    {grant.permission_groups.map((group) => <Tag key={group}>{formatPermissionGroup(group)}</Tag>)}
+                  </Space>
+                ) : null}
+              </div>
+              <Space><Button size="small" icon={<EditOutlined />} onClick={() => openGrantEditor(grant)} /><Popconfirm title={t('ui.model.delete_grant_confirm')} onConfirm={async () => { await management.deleteGrantMutation.mutateAsync({ profileId: grantProfile.id, pluginId: grant.plugin_id }); await grantsQuery.refetch(); }}><Button size="small" danger icon={<DeleteOutlined />} /></Popconfirm></Space>
             </div>
           ))}</div> : <Alert type="info" message={t('ui.model.no_authorizations')} />}
-          <Form form={grantForm} layout="vertical" className="model-grant-form">
-            <Form.Item name="plugin_id" label={t('ui.model.plugin')} rules={[{ required: true }]}>
-              <Select options={pluginOptions.map((plugin) => ({ value: plugin.plugin_id, label: `${plugin.name} (${plugin.plugin_id})` }))} />
-            </Form.Item>
-            {shared ? <Form.Item name="permission_groups" label={t('ui.model.permission_groups')}><Checkbox.Group options={(['superadmin', 'admin', 'user'] as PermissionGroup[]).map((value) => ({ value, label: value }))} /></Form.Item> : null}
-            {shared ? <div className="responsive-form-grid"><Form.Item name="allowed_user_ids" label={t('ui.model.allowed_users')}><Select mode="multiple" options={(usersQuery.data ?? []).map((user) => ({ value: user.id, label: user.username }))} /></Form.Item><Form.Item name="denied_user_ids" label={t('ui.model.denied_users')}><Select mode="multiple" options={(usersQuery.data ?? []).map((user) => ({ value: user.id, label: user.username }))} /></Form.Item></div> : null}
-            <Form.Item name="is_default" valuePropName="checked"><Checkbox>{t('ui.model.default')}</Checkbox></Form.Item>
-            <Collapse ghost items={[{ key: 'limits', label: t('ui.model.advanced_limits'), children: <div className="responsive-form-grid three">{[
-              ['daily_operation_limit', t('ui.model.daily_operation_limit')], ['daily_request_limit', t('ui.model.daily_request_limit')], ['daily_token_limit', t('ui.model.daily_token_limit')], ['daily_cost_limit', t('ui.model.daily_cost_limit')], ['per_user_daily_operation_limit', t('ui.model.user_operation_limit')], ['per_user_daily_request_limit', t('ui.model.user_request_limit')], ['per_user_daily_token_limit', t('ui.model.user_token_limit')], ['per_user_daily_cost_limit', t('ui.model.user_cost_limit')],
-            ].map(([name, label]) => <Form.Item key={name} name={name} label={label}><InputNumber min={name.includes('cost') ? 0 : 1} /></Form.Item>)}</div> }]} />
-            <Space><Button type="primary" onClick={saveGrant}>{t('ui.common.save')}</Button><Button onClick={() => setGrantProfile(null)}>{t('ui.common.close')}</Button></Space>
-          </Form>
+          {grantEditor ? (
+            <Form form={grantForm} layout="vertical" className="model-grant-form">
+              <Typography.Title level={5}>{grantEditor === 'new' ? t('ui.model.add_authorization') : t('ui.model.edit_authorization')}</Typography.Title>
+              <Form.Item name="plugin_id" label={t('ui.model.plugin')} rules={[{ required: true }]}>
+                <Select
+                  disabled={grantEditor !== 'new'}
+                  options={pluginOptions
+                    .filter((plugin) => grantEditor !== 'new' || !(grantsQuery.data ?? []).some((grant) => grant.plugin_id === plugin.plugin_id))
+                    .map((plugin) => ({ value: plugin.plugin_id, label: `${plugin.name} (${plugin.plugin_id})` }))}
+                />
+              </Form.Item>
+              {shared ? <Form.Item name="permission_groups" label={t('ui.model.permission_groups')}><Checkbox.Group options={(['superadmin', 'admin', 'user'] as PermissionGroup[]).map((value) => ({ value, label: formatPermissionGroup(value) }))} /></Form.Item> : null}
+              {shared ? <div className="responsive-form-grid"><Form.Item name="allowed_user_ids" label={t('ui.model.allowed_users')}><Select mode="multiple" options={(usersQuery.data ?? []).map((user) => ({ value: user.id, label: user.username }))} /></Form.Item><Form.Item name="denied_user_ids" label={t('ui.model.denied_users')}><Select mode="multiple" options={(usersQuery.data ?? []).map((user) => ({ value: user.id, label: user.username }))} /></Form.Item></div> : null}
+              <Form.Item name="is_default" valuePropName="checked"><Checkbox>{t('ui.model.default')}</Checkbox></Form.Item>
+              <Collapse ghost items={[{ key: 'limits', label: t('ui.model.advanced_limits'), children: <div className="responsive-form-grid three">{[
+                ['daily_operation_limit', t('ui.model.daily_operation_limit')], ['daily_request_limit', t('ui.model.daily_request_limit')], ['daily_token_limit', t('ui.model.daily_token_limit')], ['daily_cost_limit', t('ui.model.daily_cost_limit')], ['per_user_daily_operation_limit', t('ui.model.user_operation_limit')], ['per_user_daily_request_limit', t('ui.model.user_request_limit')], ['per_user_daily_token_limit', t('ui.model.user_token_limit')], ['per_user_daily_cost_limit', t('ui.model.user_cost_limit')],
+              ].map(([name, label]) => <Form.Item key={name} name={name} label={label}><InputNumber min={name.includes('cost') ? 0 : 1} /></Form.Item>)}</div> }]} />
+              <Space>
+                <Button type="primary" loading={management.upsertGrantMutation.isPending} onClick={saveGrant}>{t('ui.common.save')}</Button>
+                <Button onClick={() => setGrantEditor(null)}>{t('ui.common.cancel')}</Button>
+              </Space>
+            </Form>
+          ) : null}
         </Card>
       ) : null}
     </div>

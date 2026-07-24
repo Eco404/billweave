@@ -12,7 +12,7 @@ from backend.app.core.config import get_settings
 from backend.app.core.database import SessionLocal
 from backend.app.models.plugin import InstalledPlugin
 from backend.app.plugins.capability_registry import validate_capability_provider
-from backend.app.plugins.contracts import BillWeavePlugin, CapabilityProvider, PluginContext
+from backend.app.plugins.contracts import BillWeavePlugin, CapabilityProvider, PluginContext, PluginWebUIError
 from backend.app.plugins.configuration import HostPluginConfigurationStore, clear_ephemeral_configuration
 from backend.app.plugins.loader import LoadedPlugin, PluginLoadError, load_plugin, unload_plugin
 from backend.app.plugins.model_gateway import HostPluginModelGateway
@@ -100,6 +100,16 @@ class PluginManager:
     def is_loaded(self, plugin_id: str) -> bool:
         with self._lock:
             return plugin_id in self._runtimes
+
+    def execute_webui_action(self, plugin_id: str, action: str, payload: dict) -> dict:
+        with self._lock:
+            runtime = self._runtimes.get(plugin_id)
+            if runtime is None:
+                raise PluginLifecycleError("Plugin is not enabled or loaded.")
+            result = runtime.loaded_plugin.instance.handle_webui_action(action, payload)
+            if not isinstance(result, dict):
+                raise PluginWebUIError("WebUI actions must return a JSON object.")
+            return result
 
     def get_capability_providers(self, capability: str) -> tuple[BillWeavePlugin, ...]:
         """Return enabled plugin instances that declared a capability in their manifest."""

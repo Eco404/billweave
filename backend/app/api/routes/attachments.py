@@ -4,7 +4,7 @@ from fastapi.responses import FileResponse
 from backend.app.api.deps import CurrentUser, DBSession
 from backend.app.api.serializers import serialize_attachment, serialize_attachment_upload, serialize_receipt_job
 from backend.app.core.messages import build_message, raise_app_error
-from backend.app.models.enums import AccessRole
+from backend.app.models.enums import AccessRole, ReceiptJobStatus
 from backend.app.schemas.receipt import AttachmentDeleteResponse, AttachmentRead, AttachmentUploadResponse, ReceiptJobRead
 from backend.app.services.access_service import require_ledger_role
 from backend.app.services.file_service import absolute_storage_path
@@ -16,6 +16,7 @@ from backend.app.services.receipt_service import (
     parse_attachment,
     upload_attachment,
 )
+from backend.app.tasks.scheduler import wake_receipt_job_poll
 
 router = APIRouter()
 
@@ -46,17 +47,18 @@ def parse_attachment_route(
     actual_role = require_ledger_role(db, current_user, ledger_id, AccessRole.EDITOR)
     attachment = get_attachment(db, ledger_id, attachment_id)
     assert_attachment_write_permission(db, attachment, actor_user_id=current_user.id, actor_role=actual_role)
-    return serialize_receipt_job(
-        parse_attachment(
-            db,
-            ledger_id,
-            attachment_id,
-            provider_plugin_id=provider_plugin_id,
-            requested_by_user_id=current_user.id,
-            model_profile_id=model_profile_id,
-            force=force,
-        )
+    job = parse_attachment(
+        db,
+        ledger_id,
+        attachment_id,
+        provider_plugin_id=provider_plugin_id,
+        requested_by_user_id=current_user.id,
+        model_profile_id=model_profile_id,
+        force=force,
     )
+    if job.status == ReceiptJobStatus.QUEUED:
+        wake_receipt_job_poll()
+    return serialize_receipt_job(job)
 
 
 @router.get("/{attachment_id}/file")

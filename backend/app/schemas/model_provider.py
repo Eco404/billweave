@@ -118,6 +118,10 @@ class ModelProfileUpdate(ModelProfileCreate):
     pass
 
 
+class ModelProfileEnabledUpdate(APIModel):
+    is_enabled: bool
+
+
 class ModelProfileRead(APIModel):
     id: int
     connection_id: int

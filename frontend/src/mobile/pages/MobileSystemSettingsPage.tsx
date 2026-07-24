@@ -1,12 +1,9 @@
 import {
   DeleteOutlined,
-  PauseCircleOutlined,
-  PlayCircleOutlined,
-  ReloadOutlined,
   SettingOutlined,
   UploadOutlined,
 } from '@ant-design/icons';
-import { Alert, Button, Checkbox, Empty, Modal, Result, Space, Tag, Typography } from 'antd';
+import { Alert, Button, Checkbox, Empty, Modal, Result, Space, Switch, Tag, Tooltip, Typography } from 'antd';
 import { useRef, useState } from 'react';
 
 import type { CurrentUser, InstalledPlugin } from '../../api/types';
@@ -111,24 +108,6 @@ export function MobileSystemSettingsPage({ user }: MobileSystemSettingsPageProps
               ) : null}
               {plugin.last_error ? <Alert type="error" showIcon message={t('ui.system.load_error')} description={plugin.last_error} /> : null}
               <div className="mobile-plugin-actions">
-                {!plugin.is_loaded ? (
-                  <Button
-                    icon={plugin.runtime_state === 'error' ? <ReloadOutlined /> : <PlayCircleOutlined />}
-                    loading={management.enableMutation.isPending && management.enableMutation.variables === plugin.plugin_id}
-                    onClick={() => management.enableMutation.mutate(plugin.plugin_id)}
-                  >
-                    {plugin.runtime_state === 'error' ? t('ui.system.retry_enable') : t('ui.system.enable')}
-                  </Button>
-                ) : null}
-                {plugin.is_enabled ? (
-                  <Button
-                    icon={<PauseCircleOutlined />}
-                    loading={management.disableMutation.isPending && management.disableMutation.variables === plugin.plugin_id}
-                    onClick={() => management.disableMutation.mutate(plugin.plugin_id)}
-                  >
-                    {t('ui.system.disable')}
-                  </Button>
-                ) : null}
                 {plugin.has_system_config ? (
                   <Button icon={<SettingOutlined />} onClick={() => setConfigTarget(plugin)}>
                     {t('ui.system.configure')}
@@ -137,6 +116,19 @@ export function MobileSystemSettingsPage({ user }: MobileSystemSettingsPageProps
                 <Button danger icon={<DeleteOutlined />} onClick={() => setUninstallTarget(plugin)}>
                   {t('ui.system.uninstall')}
                 </Button>
+                <Tooltip title={plugin.runtime_state === 'error' ? plugin.last_error : undefined}>
+                  <Switch
+                    checked={plugin.runtime_state === 'enabled'}
+                    loading={
+                      (management.enableMutation.isPending && management.enableMutation.variables === plugin.plugin_id)
+                      || (management.disableMutation.isPending && management.disableMutation.variables === plugin.plugin_id)
+                    }
+                    onChange={(checked) => {
+                      if (checked) management.enableMutation.mutate(plugin.plugin_id);
+                      else management.disableMutation.mutate(plugin.plugin_id);
+                    }}
+                  />
+                </Tooltip>
               </div>
             </MobilePanelCard>
           ))}
@@ -152,8 +144,10 @@ export function MobileSystemSettingsPage({ user }: MobileSystemSettingsPageProps
       <Modal
         open={Boolean(configTarget)}
         title={`${t('ui.system.configure')} · ${configTarget?.name ?? ''}`}
+        width={800}
         footer={null}
         destroyOnClose
+        wrapClassName="billweave-modal plugin-configuration-modal"
         onCancel={() => setConfigTarget(null)}
       >
         {configTarget ? <PluginConfigurationEditor pluginId={configTarget.plugin_id} scope="system" /> : null}

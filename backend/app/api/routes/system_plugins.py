@@ -4,10 +4,17 @@ from fastapi.responses import FileResponse
 from backend.app.api.deps import DBSession, SuperadminUser
 from backend.app.core.messages import build_message
 from backend.app.schemas.common import MessageResponse
-from backend.app.schemas.plugin import InstalledPluginRead, PluginConfigurationRead, PluginConfigurationUpdate
+from backend.app.schemas.plugin import (
+    InstalledPluginRead,
+    PluginConfigurationRead,
+    PluginConfigurationUpdate,
+    PluginWebUIActionRequest,
+    PluginWebUIActionResponse,
+)
 from backend.app.services.plugin_service import (
     disable_plugin,
     enable_plugin,
+    execute_plugin_webui_action,
     install_plugin,
     list_plugins,
     get_plugin_configuration,
@@ -41,6 +48,18 @@ def put_system_plugin_config(
 def get_system_plugin_webui(plugin_id: str, db: DBSession, current_user: SuperadminUser) -> FileResponse:
     del current_user
     return FileResponse(get_plugin_webui_path(db, plugin_id), media_type="text/html")
+
+
+@router.post("/{plugin_id}/webui/actions/{action}", response_model=PluginWebUIActionResponse)
+def post_system_plugin_webui_action(
+    plugin_id: str,
+    action: str,
+    payload: PluginWebUIActionRequest,
+    db: DBSession,
+    current_user: SuperadminUser,
+) -> PluginWebUIActionResponse:
+    del current_user
+    return PluginWebUIActionResponse(data=execute_plugin_webui_action(db, plugin_id, action, payload.payload))
 
 
 @router.get("", response_model=list[InstalledPluginRead])

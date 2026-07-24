@@ -1,3 +1,6 @@
+from datetime import datetime, timezone
+
+from apscheduler.jobstores.base import JobLookupError
 from apscheduler.schedulers.background import BackgroundScheduler
 
 from backend.app.core.config import get_settings
@@ -14,12 +17,12 @@ _scheduler: BackgroundScheduler | None = None
 def run_receipt_job_poll() -> None:
     with SessionLocal() as db:
         process_queued_jobs(db)
-        cleanup_expired_expense_drafts(db)
-        cleanup_unbound_attachments(db)
 
 
 def run_receipt_maintenance_poll() -> None:
     with SessionLocal() as db:
+        cleanup_expired_expense_drafts(db)
+        cleanup_unbound_attachments(db)
         cleanup_receipt_history(db)
 
 
@@ -66,3 +69,15 @@ def stop_scheduler() -> None:
     if _scheduler is not None:
         _scheduler.shutdown(wait=False)
         _scheduler = None
+
+
+def wake_receipt_job_poll() -> bool:
+    """Run the receipt worker promptly while retaining interval polling as recovery."""
+    scheduler = _scheduler
+    if scheduler is None:
+        return False
+    try:
+        scheduler.modify_job("receipt-poll", next_run_time=datetime.now(timezone.utc))
+    except JobLookupError:
+        return False
+    return True

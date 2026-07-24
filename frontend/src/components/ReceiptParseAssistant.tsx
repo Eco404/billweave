@@ -1,4 +1,4 @@
-import { ReloadOutlined, SearchOutlined } from '@ant-design/icons';
+import { PlayCircleOutlined, ReloadOutlined, SearchOutlined } from '@ant-design/icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Alert, Button, Checkbox, Empty, Input, InputNumber, Modal, Select, Space, Tag, Typography, message } from 'antd';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -8,6 +8,7 @@ import type {
   AllocationSourceItem,
   AvailableModelProfile,
   Attachment,
+  CurrentUser,
   LedgerMember,
   ParsedReceiptItem,
   ParsedReceiptResult,
@@ -21,6 +22,13 @@ import {
   useRuntimeCapabilities,
 } from '../app/pluginCapabilities';
 import { collectAssignedReceiptItems } from '../app/receiptAssignments';
+import {
+  getPreferredReceiptModel,
+  getPreferredReceiptRecognizer,
+  setPreferredReceiptModel,
+  setPreferredReceiptRecognizer,
+} from '../app/receiptRecognitionPreferences';
+import { useTaskEventsConnected } from '../app/TaskEvents';
 import { useI18n } from '../i18n';
 
 interface EditableReceiptItem extends ParsedReceiptItem {
@@ -191,6 +199,7 @@ export function ReceiptParseAssistantContent({
   onCompleteActionChange,
 }: ReceiptParseAssistantContentProps) {
   const queryClient = useQueryClient();
+  const taskEventsConnected = useTaskEventsConnected();
   const { t, translateMessage } = useI18n();
   const [editableItems, setEditableItems] = useState<EditableReceiptItem[]>([]);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
@@ -200,8 +209,8 @@ export function ReceiptParseAssistantContent({
   const [selectedProviderId, setSelectedProviderId] = useState<string | undefined>(undefined);
   const [selectedModelProfileId, setSelectedModelProfileId] = useState<number | undefined>(undefined);
   const [activeJobId, setActiveJobId] = useState<number | null>(null);
-  const autoParseKeyRef = useRef<string | null>(null);
   const notifiedJobIdRef = useRef<number | null>(null);
+  const currentUserId = queryClient.getQueryData<CurrentUser>(['session'])?.id;
   const allMemberIds = members.map((member) => member.id);
   const capabilitiesQuery = useRuntimeCapabilities(open);
   const recognizerProviders = useMemo(
@@ -311,7 +320,10 @@ export function ReceiptParseAssistantContent({
     enabled: open && activeJobId != null,
     refetchInterval: (query) => {
       const status = query.state.data?.status;
-      return status === 'queued' || status === 'processing' || status == null ? 1000 : false;
+      if (status !== 'queued' && status !== 'processing' && status != null) {
+        return false;
+      }
+      return taskEventsConnected ? 30_000 : 1000;
     },
   });
 
@@ -344,8 +356,11 @@ export function ReceiptParseAssistantContent({
     },
   });
 
-  const effectiveJob = activeJobQuery.data ?? parseMutation.data ?? receiptJob;
+  const effectiveJob = [activeJobQuery.data, parseMutation.data, receiptJob].find(
+    (job) => job?.attachment_id === attachment?.id,
+  ) ?? null;
   const parsedResult = useMemo(() => normalizeParsedResult(effectiveJob), [effectiveJob]);
+  const hasParsedResult = effectiveJob?.status === 'done' && parsedResult != null;
   const editableItemsTotalCents = useMemo(() => getItemsTotalCents(editableItems), [editableItems]);
   const displayWarnings = parsedResult?.warnings ?? [];
 
@@ -366,9 +381,13 @@ export function ReceiptParseAssistantContent({
       ) {
         return receiptJob.provider_plugin_id;
       }
+      const preferredProviderId = currentUserId ? getPreferredReceiptRecognizer(currentUserId) : undefined;
+      if (preferredProviderId && recognizerProviders.some((provider) => provider.plugin_id === preferredProviderId)) {
+        return preferredProviderId;
+      }
       return recognizerProviders.length === 1 ? recognizerProviders[0].plugin_id : undefined;
     });
-  }, [open, receiptJob?.provider_plugin_id, recognizerProviders]);
+  }, [currentUserId, open, receiptJob?.provider_plugin_id, recognizerProviders]);
 
   useEffect(() => {
     if (!requiresModel) {
@@ -380,47 +399,48 @@ export function ReceiptParseAssistantContent({
       if (current && models.some((profile) => profile.id === current)) {
         return current;
       }
-      if (receiptJob?.model_profile_id && models.some((profile) => profile.id === receiptJob.model_profile_id)) {
+      if (
+        receiptJob
+        && receiptJob.provider_plugin_id === selectedProviderId
+        && receiptJob.model_profile_id
+        && models.some((profile) => profile.id === receiptJob.model_profile_id)
+      ) {
         return receiptJob.model_profile_id;
+      }
+      const preferredModelId = currentUserId && selectedProviderId
+        ? getPreferredReceiptModel(currentUserId, selectedProviderId)
+        : undefined;
+      if (preferredModelId && models.some((profile) => profile.id === preferredModelId)) {
+        return preferredModelId;
       }
       const defaultProfile = models.find((profile) => profile.is_default);
       return defaultProfile?.id ?? (models.length === 1 ? models[0].id : undefined);
     });
-  }, [availableModelsQuery.data, receiptJob?.model_profile_id, requiresModel]);
+  }, [availableModelsQuery.data, currentUserId, receiptJob?.model_profile_id, receiptJob?.provider_plugin_id, requiresModel, selectedProviderId]);
 
   useEffect(() => {
     if (!open) {
       setSelectedIds([]);
       setActiveJobId(null);
       notifiedJobIdRef.current = null;
-      autoParseKeyRef.current = null;
       return;
     }
     setEditableItems(toEditableItems(parsedResult));
   }, [open, parsedResult]);
 
   useEffect(() => {
-    if (!open || !attachment || capabilitiesQuery.isLoading || !selectedProviderId || (requiresModel && !selectedModelProfileId)) {
-      return;
-    }
-    const autoParseKey = `${attachment.id}:${selectedProviderId}`;
-    if (autoParseKeyRef.current === autoParseKey) {
-      return;
-    }
-    if (parsedResult?.items?.length) {
-      autoParseKeyRef.current = autoParseKey;
-      return;
-    }
-    if (parseMutation.isPending) {
-      return;
-    }
-    autoParseKeyRef.current = autoParseKey;
-    parseMutation.mutate({});
-  }, [attachment, capabilitiesQuery.isLoading, open, parseMutation, parsedResult?.items?.length, requiresModel, selectedModelProfileId, selectedProviderId]);
-
-  useEffect(() => {
     setSelectedIds((current) => current.filter((itemId) => !assignedItemIds.has(itemId)));
   }, [assignedItemIds]);
+
+  const handleParse = () => {
+    if (currentUserId && selectedProviderId) {
+      setPreferredReceiptRecognizer(currentUserId, selectedProviderId);
+      if (selectedModelProfileId) {
+        setPreferredReceiptModel(currentUserId, selectedProviderId, selectedModelProfileId);
+      }
+    }
+    parseMutation.mutate({ force: hasParsedResult });
+  };
 
   const availableItems = editableItems.filter((item) => !assignedItemIds.has(item.item_id));
   const selectedItems = availableItems.filter((item) => selectedIds.includes(item.item_id));
@@ -704,18 +724,29 @@ export function ReceiptParseAssistantContent({
                 ) : null}
               </Space>
             </div>
-            <Space direction="vertical" align="end" size="small">
+            <Space
+              className="receipt-parse-assistant__controls"
+              direction="vertical"
+              align={mode === 'mobile' ? 'start' : 'end'}
+              size="small"
+            >
               {recognizerProviders.length > 1 ? (
                 <Select
                   aria-label={t('ui.receipt.recognizer_label')}
                   placeholder={t('ui.receipt.recognizer_select')}
                   value={selectedProviderId}
-                  onChange={setSelectedProviderId}
+                  onChange={(value) => {
+                    setSelectedProviderId(value);
+                    setSelectedModelProfileId(undefined);
+                    if (currentUserId) {
+                      setPreferredReceiptRecognizer(currentUserId, value);
+                    }
+                  }}
                   options={recognizerProviders.map((provider) => ({
                     value: provider.plugin_id,
-                    label: `${provider.name} ${provider.version}`,
+                    label: provider.name,
                   }))}
-                  style={{ minWidth: 220 }}
+                  className="receipt-parse-assistant__provider-select"
                 />
               ) : null}
               {requiresModel ? (
@@ -724,21 +755,27 @@ export function ReceiptParseAssistantContent({
                   placeholder={t('ui.receipt.model_select')}
                   value={selectedModelProfileId}
                   loading={availableModelsQuery.isLoading}
-                  onChange={setSelectedModelProfileId}
+                  onChange={(value) => {
+                    setSelectedModelProfileId(value);
+                    if (currentUserId && selectedProviderId) {
+                      setPreferredReceiptModel(currentUserId, selectedProviderId, value);
+                    }
+                  }}
                   options={(availableModelsQuery.data ?? []).map((profile) => ({
                     value: profile.id,
                     label: `${profile.connection_name} · ${profile.profile_name}`,
                   }))}
-                  style={{ minWidth: 220 }}
+                  className="receipt-parse-assistant__provider-select"
                 />
               ) : null}
               <Button
-                icon={<ReloadOutlined />}
+                block={mode === 'mobile'}
+                icon={hasParsedResult ? <ReloadOutlined /> : <PlayCircleOutlined />}
                 loading={parseMutation.isPending || effectiveJob?.status === 'queued' || effectiveJob?.status === 'processing'}
                 disabled={capabilitiesQuery.isLoading || !selectedProviderId || (requiresModel && !selectedModelProfileId) || effectiveJob?.status === 'queued' || effectiveJob?.status === 'processing'}
-                onClick={() => parseMutation.mutate({ force: true })}
+                onClick={handleParse}
               >
-                {t('ui.receipt.rerun')}
+                {t(hasParsedResult ? 'ui.receipt.rerun' : 'ui.receipt.start_parse')}
               </Button>
             </Space>
           </div>

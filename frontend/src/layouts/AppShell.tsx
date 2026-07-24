@@ -1,6 +1,8 @@
 import { ApiOutlined, AppstoreOutlined, ControlOutlined, LogoutOutlined, SettingOutlined, TeamOutlined, UserOutlined, WalletOutlined } from '@ant-design/icons';
 import { useQuery } from '@tanstack/react-query';
 import { Button, Layout, Menu, Typography } from 'antd';
+import type { MenuProps } from 'antd';
+import { useEffect, useState } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 
 import { useI18n } from '../i18n';
@@ -26,9 +28,15 @@ export function AppShell({ user, onLogout }: AppShellProps) {
     queryFn: () => api.get<InstalledPlugin[]>('/system/plugins'),
     enabled: canManagePermissionGroups,
   });
-  const webuiPlugins = (pluginsQuery.data ?? []).filter((plugin) => plugin.has_webui);
+  const webuiPlugins = (pluginsQuery.data ?? []).filter(
+    (plugin) => plugin.has_webui && plugin.runtime_state === 'enabled',
+  );
+  const pluginPageItems = webuiPlugins.map((plugin) => ({
+    key: `/system/plugins/${plugin.plugin_id}`,
+    label: <Link to={`/system/plugins/${plugin.plugin_id}`}>{plugin.name}</Link>,
+  }));
 
-  const menuItems = [
+  const menuItems: MenuProps['items'] = [
     { key: '/ledgers', icon: <WalletOutlined />, label: <Link to="/ledgers">{t('ui.shell.ledgers')}</Link> },
     { key: '/settings', icon: <SettingOutlined />, label: <Link to="/settings">{t('ui.shell.settings')}</Link> },
     { key: '/models', icon: <ApiOutlined />, label: <Link to="/models">{t('ui.shell.models')}</Link> },
@@ -39,20 +47,34 @@ export function AppShell({ user, onLogout }: AppShellProps) {
     ...(canManagePermissionGroups
       ? [{ key: '/system', icon: <ControlOutlined />, label: <Link to="/system">{t('ui.shell.system')}</Link> }]
       : []),
-    ...webuiPlugins.map((plugin) => ({
-      key: `/system/plugins/${plugin.plugin_id}`,
-      icon: <AppstoreOutlined />,
-      label: <Link to={`/system/plugins/${plugin.plugin_id}`}>{plugin.name}</Link>,
-    })),
+    ...(pluginPageItems.length > 0
+      ? [{ key: 'plugin-pages', icon: <AppstoreOutlined />, label: t('ui.system.plugin_pages'), children: pluginPageItems }]
+      : []),
   ];
 
-  const selectedKey = menuItems.find((item) => location.pathname.startsWith(item.key))?.key ?? '/ledgers';
+  const pluginPageKey = pluginPageItems.find((item) => location.pathname === item.key)?.key;
+  const selectedKey = pluginPageKey
+    ?? menuItems.find((item) => typeof item?.key === 'string' && location.pathname.startsWith(item.key))?.key
+    ?? '/ledgers';
+  const [openMenuKeys, setOpenMenuKeys] = useState<string[]>([]);
+
+  useEffect(() => {
+    if (pluginPageKey) {
+      setOpenMenuKeys((current) => (current.includes('plugin-pages') ? current : [...current, 'plugin-pages']));
+    }
+  }, [pluginPageKey]);
 
   return (
     <Layout style={{ minHeight: '100vh' }}>
-      <Sider breakpoint="lg" collapsedWidth="0" theme="light">
+      <Sider className="app-sidebar" breakpoint="lg" collapsedWidth="0" theme="light">
         <div className="logo">BillWeave</div>
-        <Menu mode="inline" selectedKeys={[selectedKey]} items={menuItems} />
+        <Menu
+          mode="inline"
+          selectedKeys={[String(selectedKey)]}
+          openKeys={openMenuKeys}
+          onOpenChange={setOpenMenuKeys}
+          items={menuItems}
+        />
       </Sider>
       <Layout>
         <Header className="app-header">

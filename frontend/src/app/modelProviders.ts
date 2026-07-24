@@ -71,7 +71,8 @@ export function useModelProviderManagement(shared: boolean) {
   });
   const fetchModelsMutation = useMutation({
     mutationFn: (id: number) => api.post<ModelCatalog>(`${prefix}/${id}/models`),
-    onError: (error: Error) => message.error(error.message),
+    onSuccess: (catalog) => message.success(t('ui.model.models_fetched', { count: catalog.model_ids.length })),
+    onError: (error: Error) => message.error(t('ui.model.fetch_models_failed', { message: error.message })),
   });
   const createProfileMutation = useMutation({
     mutationFn: ({ connectionId, payload }: { connectionId: number; payload: ModelProfilePayload }) =>
@@ -83,6 +84,11 @@ export function useModelProviderManagement(shared: boolean) {
       api.put<ModelProfile>(`${prefix}/profiles/${profileId}`, payload),
     ...mutationOptions,
   });
+  const setProfileEnabledMutation = useMutation({
+    mutationFn: ({ profileId, isEnabled }: { profileId: number; isEnabled: boolean }) =>
+      api.patch<ModelProfile>(`${prefix}/profiles/${profileId}/enabled`, { is_enabled: isEnabled }),
+    ...mutationOptions,
+  });
   const deleteProfileMutation = useMutation({
     mutationFn: (profileId: number) => api.delete<ApiMessageResponse>(`${prefix}/profiles/${profileId}`),
     ...mutationOptions,
@@ -91,10 +97,13 @@ export function useModelProviderManagement(shared: boolean) {
     mutationFn: ({ profileId, kind }: { profileId: number; kind: ModelTestResult['kind'] }) =>
       api.post<ModelTestResult>(`${prefix}/profiles/${profileId}/test`, { kind }),
     onSuccess: async (result) => {
+      const summary = result.status === 'passed'
+        ? t(result.kind === 'capability' ? 'ui.model.capability_test_passed' : 'ui.model.test_passed')
+        : t(result.kind === 'capability' ? 'ui.model.capability_test_failed' : 'ui.model.test_failed');
       message[result.status === 'passed' ? 'success' : 'error'](
-        result.status === 'passed'
-          ? t(result.kind === 'capability' ? 'ui.model.capability_test_passed' : 'ui.model.test_passed')
-          : t(result.kind === 'capability' ? 'ui.model.capability_test_failed' : 'ui.model.test_failed'),
+        result.latency_ms == null
+          ? summary
+          : t('ui.model.test_result_with_latency', { result: summary, latency: result.latency_ms }),
       );
       await refresh();
     },
@@ -120,6 +129,7 @@ export function useModelProviderManagement(shared: boolean) {
     fetchModelsMutation,
     createProfileMutation,
     updateProfileMutation,
+    setProfileEnabledMutation,
     deleteProfileMutation,
     testProfileMutation,
     getGrants,
