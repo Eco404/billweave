@@ -771,6 +771,7 @@ body {
 .receipt-parse-assistant__item-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 160px;
+  align-items: start;
   gap: 12px;
 }
 

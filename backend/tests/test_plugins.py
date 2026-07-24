@@ -78,6 +78,7 @@ def test_plugin_install_lifecycle_and_preserved_data(client: TestClient) -> None
     assert install_response.status_code == 201, install_response.text
     installed = install_response.json()
     assert installed["plugin_id"] == "demo-plugin"
+    assert installed["install_action"] == "installed"
     assert installed["runtime_state"] == "disabled"
     assert installed["is_enabled"] is False
 
@@ -209,6 +210,135 @@ def test_plugin_duplicate_install_is_rejected(client: TestClient) -> None:
     duplicate_response = install(client, archive)
 
     assert duplicate_response.status_code == 409, duplicate_response.text
+    assert duplicate_response.json()["detail"]["code"] == "error.plugin.version_not_newer"
+
+
+def test_plugin_upgrade_preserves_disabled_state_and_plugin_data(client: TestClient) -> None:
+    initialize_superadmin(client)
+    installed_response = install(client, build_plugin_archive())
+    assert installed_response.status_code == 201, installed_response.text
+    installed = installed_response.json()
+
+    data_dir = Path(os.environ["BILLWEAVE_PLUGIN_DATA_DIR"]) / "demo-plugin"
+    config_dir = Path(os.environ["BILLWEAVE_PLUGIN_CONFIG_DIR"]) / "demo-plugin"
+    (data_dir / "preserved.txt").write_text("data", encoding="utf-8")
+    (config_dir / "preserved.txt").write_text("config", encoding="utf-8")
+
+    upgrade_response = install(
+        client,
+        build_plugin_archive(
+            module_source="""
+from backend.app.plugins import BillWeavePlugin
+
+VALUE = "upgraded"
+
+class Plugin(BillWeavePlugin):
+    pass
+""",
+            manifest_extra={"version": "1.3.0", "description": "Upgraded plugin"},
+        ),
+    )
+
+    assert upgrade_response.status_code == 201, upgrade_response.text
+    upgraded = upgrade_response.json()
+    assert upgraded["install_action"] == "upgraded"
+    assert upgraded["version"] == "1.3.0"
+    assert upgraded["description"] == "Upgraded plugin"
+    assert upgraded["installed_at"] == installed["installed_at"]
+    assert upgraded["runtime_state"] == "disabled"
+    assert upgraded["is_enabled"] is False
+    assert (data_dir / "preserved.txt").read_text(encoding="utf-8") == "data"
+    assert (config_dir / "preserved.txt").read_text(encoding="utf-8") == "config"
+    assert "upgraded" in (
+        Path(os.environ["BILLWEAVE_PLUGINS_DIR"]) / "demo-plugin" / "demo_plugin.py"
+    ).read_text(encoding="utf-8")
+
+
+def test_enabled_plugin_upgrade_reloads_new_version(client: TestClient) -> None:
+    initialize_superadmin(client)
+    source = """
+from backend.app.plugins import BillWeavePlugin
+
+class Plugin(BillWeavePlugin):
+    def on_load(self, context):
+        self.context = context
+
+    def on_enable(self):
+        (self.context.data_dir / "active-version.txt").write_text(self.context.plugin_version, encoding="utf-8")
+"""
+    assert install(client, build_plugin_archive(module_source=source)).status_code == 201
+    assert client.post("/api/system/plugins/demo-plugin/enable").status_code == 200
+
+    upgrade_response = install(
+        client,
+        build_plugin_archive(module_source=source, manifest_extra={"version": "2.0.0"}),
+    )
+
+    assert upgrade_response.status_code == 201, upgrade_response.text
+    upgraded = upgrade_response.json()
+    assert upgraded["install_action"] == "upgraded"
+    assert upgraded["version"] == "2.0.0"
+    assert upgraded["is_enabled"] is True
+    assert upgraded["runtime_state"] == "enabled"
+    data_dir = Path(os.environ["BILLWEAVE_PLUGIN_DATA_DIR"]) / "demo-plugin"
+    assert (data_dir / "active-version.txt").read_text(encoding="utf-8") == "2.0.0"
+    providers = plugin_manager.get_capability_provider_records("test.lifecycle")
+    assert len(providers) == 1
+    assert providers[0].plugin_version == "2.0.0"
+
+
+def test_plugin_upgrade_failure_restores_enabled_previous_version(client: TestClient) -> None:
+    initialize_superadmin(client)
+    old_source = """
+from backend.app.plugins import BillWeavePlugin
+
+class Plugin(BillWeavePlugin):
+    def on_load(self, context):
+        self.context = context
+
+    def on_enable(self):
+        (self.context.data_dir / "active-version.txt").write_text(self.context.plugin_version, encoding="utf-8")
+"""
+    failing_source = """
+from backend.app.plugins import BillWeavePlugin
+
+class Plugin(BillWeavePlugin):
+    def on_load(self, context):
+        self.context = context
+
+    def on_enable(self):
+        raise RuntimeError("upgrade activation failed")
+"""
+    assert install(client, build_plugin_archive(module_source=old_source)).status_code == 201
+    assert client.post("/api/system/plugins/demo-plugin/enable").status_code == 200
+
+    upgrade_response = install(
+        client,
+        build_plugin_archive(module_source=failing_source, manifest_extra={"version": "1.3.0"}),
+    )
+
+    assert upgrade_response.status_code == 422, upgrade_response.text
+    assert upgrade_response.json()["detail"]["code"] == "error.plugin.upgrade_failed"
+    installed = client.get("/api/system/plugins").json()[0]
+    assert installed["version"] == "1.2.3"
+    assert installed["is_enabled"] is True
+    assert installed["runtime_state"] == "enabled"
+    data_dir = Path(os.environ["BILLWEAVE_PLUGIN_DATA_DIR"]) / "demo-plugin"
+    assert (data_dir / "active-version.txt").read_text(encoding="utf-8") == "1.2.3"
+    assert len(plugin_manager.get_capability_providers("test.lifecycle")) == 1
+
+
+def test_plugin_downgrade_is_rejected(client: TestClient) -> None:
+    initialize_superadmin(client)
+    assert install(client, build_plugin_archive()).status_code == 201
+
+    response = install(client, build_plugin_archive(manifest_extra={"version": "1.2.2"}))
+
+    assert response.status_code == 409, response.text
+    assert response.json()["detail"] == {
+        "code": "error.plugin.version_not_newer",
+        "params": {"current_version": "1.2.3", "new_version": "1.2.2"},
+    }
 
 
 def test_enabled_plugin_webui_actions_are_authenticated_and_delegated(client: TestClient) -> None:

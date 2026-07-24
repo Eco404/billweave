@@ -53,6 +53,7 @@ export interface InstalledPlugin {
   has_user_config: boolean;
   has_webui: boolean;
   uses_models: boolean;
+  install_action?: 'installed' | 'upgraded' | null;
 }
 
 export interface RuntimeCapabilityProvider {

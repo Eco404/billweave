@@ -26,6 +26,7 @@ class InstalledPluginRead(APIModel):
     has_user_config: bool = False
     has_webui: bool = False
     uses_models: bool = False
+    install_action: Literal["installed", "upgraded"] | None = None
 
 
 class PluginConfigurationRead(APIModel):

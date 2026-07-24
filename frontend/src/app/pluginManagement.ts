@@ -32,8 +32,8 @@ export function usePluginManagement(enabled: boolean) {
       formData.append('file', file);
       return api.post<InstalledPlugin>('/system/plugins/install', formData);
     },
-    onSuccess: async () => {
-      message.success(t('ui.system.install_success'));
+    onSuccess: async (plugin) => {
+      message.success(t(plugin.install_action === 'upgraded' ? 'ui.system.upgrade_success' : 'ui.system.install_success'));
       await refreshPlugins();
     },
     onError: (error) => {

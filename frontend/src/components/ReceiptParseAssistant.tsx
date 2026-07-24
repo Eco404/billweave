@@ -184,6 +184,17 @@ function getItemsTotalCents(items: EditableReceiptItem[]) {
   return items.reduce((sum, item) => sum + parseAmountToCents(item.amount), 0);
 }
 
+function formatElapsedDuration(totalSeconds: number) {
+  const hours = Math.floor(totalSeconds / 3600);
+  const minutes = Math.floor((totalSeconds % 3600) / 60);
+  const seconds = totalSeconds % 60;
+  const paddedMinutes = String(minutes).padStart(2, '0');
+  const paddedSeconds = String(seconds).padStart(2, '0');
+  return hours > 0
+    ? `${String(hours).padStart(2, '0')}:${paddedMinutes}:${paddedSeconds}`
+    : `${paddedMinutes}:${paddedSeconds}`;
+}
+
 export function ReceiptParseAssistantContent({
   mode,
   open,
@@ -209,6 +220,8 @@ export function ReceiptParseAssistantContent({
   const [selectedProviderId, setSelectedProviderId] = useState<string | undefined>(undefined);
   const [selectedModelProfileId, setSelectedModelProfileId] = useState<number | undefined>(undefined);
   const [activeJobId, setActiveJobId] = useState<number | null>(null);
+  const [parseRequestStartedAt, setParseRequestStartedAt] = useState<number | null>(null);
+  const [elapsedClock, setElapsedClock] = useState(() => Date.now());
   const notifiedJobIdRef = useRef<number | null>(null);
   const currentUserId = queryClient.getQueryData<CurrentUser>(['session'])?.id;
   const allMemberIds = members.map((member) => member.id);
@@ -289,6 +302,7 @@ export function ReceiptParseAssistantContent({
       if (force) {
         params.set('force', 'true');
       }
+      setParseRequestStartedAt(Date.now());
       return api.post<ReceiptJob>(`/ledgers/${ledgerId}/attachments/${attachment.id}/parse?${params}`);
     },
     onSuccess: async (job) => {
@@ -307,6 +321,7 @@ export function ReceiptParseAssistantContent({
       setActiveJobId(job.id);
     },
     onError: (error) => {
+      setParseRequestStartedAt(null);
       if (error instanceof ConsentCancelledError) {
         return;
       }
@@ -363,6 +378,22 @@ export function ReceiptParseAssistantContent({
   const hasParsedResult = effectiveJob?.status === 'done' && parsedResult != null;
   const editableItemsTotalCents = useMemo(() => getItemsTotalCents(editableItems), [editableItems]);
   const displayWarnings = parsedResult?.warnings ?? [];
+  const effectiveJobIsParsing = effectiveJob?.status === 'queued' || effectiveJob?.status === 'processing';
+  const parsingInProgress = effectiveJobIsParsing || (parseMutation.isPending && parseRequestStartedAt != null);
+  const jobStartedAt = effectiveJobIsParsing ? Date.parse(effectiveJob.created_at) : Number.NaN;
+  const parsingStartedAt = Number.isFinite(jobStartedAt) ? jobStartedAt : parseRequestStartedAt;
+  const elapsedSeconds = parsingStartedAt == null
+    ? 0
+    : Math.max(0, Math.floor((elapsedClock - parsingStartedAt) / 1000));
+
+  useEffect(() => {
+    if (!parsingInProgress) {
+      return;
+    }
+    setElapsedClock(Date.now());
+    const interval = window.setInterval(() => setElapsedClock(Date.now()), 1000);
+    return () => window.clearInterval(interval);
+  }, [parsingInProgress, parsingStartedAt]);
 
   useEffect(() => {
     if (!open) {
@@ -422,6 +453,7 @@ export function ReceiptParseAssistantContent({
     if (!open) {
       setSelectedIds([]);
       setActiveJobId(null);
+      setParseRequestStartedAt(null);
       notifiedJobIdRef.current = null;
       return;
     }
@@ -800,8 +832,11 @@ export function ReceiptParseAssistantContent({
             <Alert type="error" message={translateMessage(effectiveJob.error, 'ui.receipt.parse_failed')} />
           ) : null}
 
-          {(parseMutation.isPending || effectiveJob?.status === 'queued' || effectiveJob?.status === 'processing') && !parsedResult?.items?.length ? (
-            <Alert type="info" message={t('ui.receipt.parsing')} />
+          {parsingInProgress ? (
+            <Alert
+              type="info"
+              message={t('ui.receipt.parsing_elapsed', { elapsed: formatElapsedDuration(elapsedSeconds) })}
+            />
           ) : null}
 
           {renderAssignmentCard()}

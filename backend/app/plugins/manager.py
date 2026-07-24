@@ -97,6 +97,10 @@ class PluginManager:
         with self._lock:
             return self._deactivate(plugin_id)
 
+    def load_after_upgrade(self, plugin: InstalledPlugin) -> None:
+        with self._lock:
+            self._activate(plugin)
+
     def is_loaded(self, plugin_id: str) -> bool:
         with self._lock:
             return plugin_id in self._runtimes

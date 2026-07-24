@@ -13,8 +13,10 @@ import uuid
 import zipfile
 from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath
+from typing import Literal
 
 from fastapi import UploadFile, status
+from packaging.version import Version
 from pydantic import ValidationError
 from jsonschema import Draft202012Validator
 from jsonschema.exceptions import SchemaError, ValidationError as JSONSchemaValidationError
@@ -106,13 +108,15 @@ async def install_plugin(db: Session, upload: UploadFile) -> InstalledPluginRead
             extracted_path,
             settings.plugin_max_unpacked_mb * 1024 * 1024,
         )
-        destination = settings.plugins_path / manifest.id
-        existing = db.scalar(select(InstalledPlugin).where(InstalledPlugin.plugin_id == manifest.id))
-        if existing is not None or destination.exists():
-            raise_app_error(status.HTTP_409_CONFLICT, "error.plugin.already_installed", plugin_id=manifest.id)
-
         validate_entrypoint_source(extracted_path, manifest.entrypoint)
         _validate_manifest_resources(extracted_path, manifest)
+        destination = settings.plugins_path / manifest.id
+        existing = db.scalar(select(InstalledPlugin).where(InstalledPlugin.plugin_id == manifest.id))
+        if existing is not None:
+            return _upgrade_plugin(db, existing, manifest, extracted_path, destination)
+        if destination.exists():
+            raise_app_error(status.HTTP_409_CONFLICT, "error.plugin.already_installed", plugin_id=manifest.id)
+
         os.replace(extracted_path, destination)
         try:
             _prepare_plugin_environment(manifest, destination)
@@ -150,7 +154,7 @@ async def install_plugin(db: Session, upload: UploadFile) -> InstalledPluginRead
         db.refresh(record)
         (settings.plugin_data_path / manifest.id).mkdir(parents=True, exist_ok=True)
         (settings.plugin_config_path / manifest.id).mkdir(parents=True, exist_ok=True)
-        return serialize_plugin(record)
+        return serialize_plugin(record, install_action="installed")
     except (json.JSONDecodeError, UnicodeDecodeError, ValidationError) as exc:
         raise_app_error(status.HTTP_422_UNPROCESSABLE_ENTITY, "error.plugin.invalid_manifest", reason=str(exc))
     except (zipfile.BadZipFile, PluginLoadError) as exc:
@@ -158,6 +162,146 @@ async def install_plugin(db: Session, upload: UploadFile) -> InstalledPluginRead
     finally:
         shutil.rmtree(staging_root, ignore_errors=True)
         await upload.close()
+
+
+def _upgrade_plugin(
+    db: Session,
+    record: InstalledPlugin,
+    manifest: PluginManifest,
+    extracted_path: Path,
+    destination: Path,
+) -> InstalledPluginRead:
+    if Version(manifest.version) <= Version(record.version):
+        raise_app_error(
+            status.HTTP_409_CONFLICT,
+            "error.plugin.version_not_newer",
+            current_version=record.version,
+            new_version=manifest.version,
+        )
+    if not destination.is_dir():
+        raise_app_error(
+            status.HTTP_422_UNPROCESSABLE_ENTITY,
+            "error.plugin.upgrade_failed",
+            reason="installed plugin files are missing",
+        )
+
+    settings = get_settings()
+    data_dir = settings.plugin_data_path / manifest.id
+    data_dir.mkdir(parents=True, exist_ok=True)
+    try:
+        environment_candidate, replace_environment = _prepare_upgrade_environment(manifest, extracted_path)
+    except Exception as exc:
+        raise_app_error(
+            status.HTTP_422_UNPROCESSABLE_ENTITY,
+            "error.plugin.upgrade_failed",
+            reason=_format_upgrade_error(exc),
+        )
+
+    source_backup = settings.plugins_path / f".plugin-upgrade-{manifest.id}-{uuid.uuid4().hex}"
+    environment_root = data_dir / "runtime_env"
+    environment_backup = data_dir / f".runtime-env-upgrade-{uuid.uuid4().hex}"
+    was_enabled = record.is_enabled
+    source_swapped = False
+    environment_swapped = False
+    try:
+        plugin_manager.unload_for_uninstall(record.plugin_id)
+        os.replace(destination, source_backup)
+        source_swapped = True
+        os.replace(extracted_path, destination)
+
+        if replace_environment:
+            if environment_root.exists():
+                os.replace(environment_root, environment_backup)
+                environment_swapped = True
+            if environment_candidate is not None:
+                os.replace(environment_candidate, environment_root)
+                environment_swapped = True
+
+        _apply_manifest_to_record(record, manifest)
+        if was_enabled:
+            plugin_manager.load_after_upgrade(record)
+        db.commit()
+    except Exception as exc:
+        db.rollback()
+        plugin_manager.unload_for_uninstall(record.plugin_id)
+        rollback_errors = _restore_plugin_upgrade(
+            destination=destination,
+            source_backup=source_backup,
+            source_swapped=source_swapped,
+            environment_root=environment_root,
+            environment_backup=environment_backup,
+            environment_swapped=environment_swapped,
+        )
+        if environment_candidate is not None:
+            shutil.rmtree(environment_candidate, ignore_errors=True)
+        try:
+            db.refresh(record)
+            if was_enabled:
+                plugin_manager.load_after_upgrade(record)
+        except Exception as rollback_exc:
+            rollback_errors.append(f"reload previous version: {_format_upgrade_error(rollback_exc)}")
+        if rollback_errors:
+            raise_app_error(
+                status.HTTP_500_INTERNAL_SERVER_ERROR,
+                "error.plugin.upgrade_rollback_failed",
+                reason="; ".join(rollback_errors),
+            )
+        raise_app_error(
+            status.HTTP_422_UNPROCESSABLE_ENTITY,
+            "error.plugin.upgrade_failed",
+            reason=_format_upgrade_error(exc),
+        )
+
+    shutil.rmtree(source_backup, ignore_errors=True)
+    shutil.rmtree(environment_backup, ignore_errors=True)
+    if environment_candidate is not None:
+        shutil.rmtree(environment_candidate, ignore_errors=True)
+    db.refresh(record)
+    return serialize_plugin(record, install_action="upgraded")
+
+
+def _apply_manifest_to_record(record: InstalledPlugin, manifest: PluginManifest) -> None:
+    record.name = manifest.name
+    record.version = manifest.version
+    record.description = manifest.description
+    record.author = manifest.author
+    record.homepage = manifest.homepage
+    record.entrypoint = manifest.entrypoint
+    record.billweave_version = manifest.billweave_version
+    record.capabilities = manifest.capabilities
+    record.manifest_json = manifest.as_json()
+    record.last_error = None
+    record.updated_at = datetime.now(UTC)
+
+
+def _restore_plugin_upgrade(
+    *,
+    destination: Path,
+    source_backup: Path,
+    source_swapped: bool,
+    environment_root: Path,
+    environment_backup: Path,
+    environment_swapped: bool,
+) -> list[str]:
+    errors: list[str] = []
+    if source_swapped:
+        try:
+            shutil.rmtree(destination, ignore_errors=True)
+            os.replace(source_backup, destination)
+        except Exception as exc:
+            errors.append(f"restore plugin files: {_format_upgrade_error(exc)}")
+    if environment_swapped:
+        try:
+            shutil.rmtree(environment_root, ignore_errors=True)
+            if environment_backup.exists():
+                os.replace(environment_backup, environment_root)
+        except Exception as exc:
+            errors.append(f"restore plugin environment: {_format_upgrade_error(exc)}")
+    return errors
+
+
+def _format_upgrade_error(error: Exception) -> str:
+    return f"{type(error).__name__}: {error}"
 
 
 def _validate_manifest_resources(plugin_root: Path, manifest: PluginManifest) -> None:
@@ -183,23 +327,52 @@ def _validate_manifest_resources(plugin_root: Path, manifest: PluginManifest) ->
 
 
 def _prepare_plugin_environment(manifest: PluginManifest, plugin_root: Path) -> None:
-    if manifest.requirements is None:
-        return
     settings = get_settings()
     environment_root = settings.plugin_data_path / manifest.id / "runtime_env"
+    if manifest.requirements is None:
+        shutil.rmtree(environment_root, ignore_errors=True)
+        return
     marker_path = environment_root / ".billweave-requirements"
     requirements_path = plugin_root / manifest.requirements
     requirements_fingerprint = hashlib.sha256(requirements_path.read_bytes()).hexdigest()
     if marker_path.exists() and marker_path.read_text(encoding="utf-8").strip() == requirements_fingerprint:
         return
     environment_root.parent.mkdir(parents=True, exist_ok=True)
+    _install_plugin_environment(environment_root, requirements_path, requirements_fingerprint)
+
+
+def _prepare_upgrade_environment(manifest: PluginManifest, plugin_root: Path) -> tuple[Path | None, bool]:
+    environment_root = get_settings().plugin_data_path / manifest.id / "runtime_env"
+    if manifest.requirements is None:
+        return None, environment_root.exists()
+
+    requirements_path = plugin_root / manifest.requirements
+    requirements_fingerprint = hashlib.sha256(requirements_path.read_bytes()).hexdigest()
+    marker_path = environment_root / ".billweave-requirements"
+    if marker_path.exists() and marker_path.read_text(encoding="utf-8").strip() == requirements_fingerprint:
+        return None, False
+
+    environment_root.parent.mkdir(parents=True, exist_ok=True)
+    candidate = environment_root.parent / f".runtime-env-next-{uuid.uuid4().hex}"
+    try:
+        _install_plugin_environment(candidate, requirements_path, requirements_fingerprint)
+    except Exception:
+        shutil.rmtree(candidate, ignore_errors=True)
+        raise
+    return candidate, True
+
+
+def _install_plugin_environment(environment_root: Path, requirements_path: Path, fingerprint: str) -> None:
     if not environment_root.exists():
-        subprocess.run(
-            [sys.executable, "-m", "venv", "--system-site-packages", str(environment_root)],
-            check=True,
-            capture_output=True,
-            text=True,
-        )
+        try:
+            subprocess.run(
+                [sys.executable, "-m", "venv", "--system-site-packages", str(environment_root)],
+                check=True,
+                capture_output=True,
+                text=True,
+            )
+        except subprocess.CalledProcessError as exc:
+            raise PluginLoadError(f"Failed to create plugin environment: {exc.stderr[-2000:]}") from exc
     python_path = environment_root / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
     result = subprocess.run(
         [str(python_path), "-m", "pip", "install", "--disable-pip-version-check", "-r", str(requirements_path)],
@@ -209,7 +382,7 @@ def _prepare_plugin_environment(manifest: PluginManifest, plugin_root: Path) -> 
     )
     if result.returncode != 0:
         raise PluginLoadError(f"Failed to install plugin dependencies: {result.stderr[-2000:]}")
-    marker_path.write_text(requirements_fingerprint + "\n", encoding="utf-8")
+    (environment_root / ".billweave-requirements").write_text(fingerprint + "\n", encoding="utf-8")
 
 
 def enable_plugin(db: Session, plugin_id: str) -> InstalledPluginRead:
@@ -254,7 +427,11 @@ def uninstall_plugin(db: Session, plugin_id: str, purge_data: bool = False) -> N
         shutil.rmtree(settings.plugin_config_path / plugin_id, ignore_errors=True)
 
 
-def serialize_plugin(record: InstalledPlugin) -> InstalledPluginRead:
+def serialize_plugin(
+    record: InstalledPlugin,
+    *,
+    install_action: Literal["installed", "upgraded"] | None = None,
+) -> InstalledPluginRead:
     loaded = plugin_manager.is_loaded(record.plugin_id)
     if record.is_enabled and not loaded:
         runtime_state = "error"
@@ -282,6 +459,7 @@ def serialize_plugin(record: InstalledPlugin) -> InstalledPluginRead:
         has_user_config=bool(record.manifest_json.get("user_config_schema")),
         has_webui=bool(record.manifest_json.get("webui")),
         uses_models=bool(record.manifest_json.get("uses_models")),
+        install_action=install_action,
     )
 
 
