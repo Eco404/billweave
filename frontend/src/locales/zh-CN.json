@@ -168,7 +168,7 @@
       "plugin_page": "插件页面",
       "plugin_pages": "插件页面",
       "webui_not_found": "插件页面不存在",
-      "receipt_maintenance": "票据识别数据维护",
+      "receipt_maintenance": "票据解析数据维护",
       "receipt_maintenance_hint": "保留最近的解析结果版本，并定期删除未被账单或草稿引用的失败任务。",
       "result_version_retention_count": "每个任务保留的结果版本数",
       "failed_job_retention_days": "失败任务保留天数",
@@ -276,10 +276,10 @@
       "uploaded_at": "上传时间：{value}",
       "parse_title": "票据解析",
       "upload_first": "请先上传票据，再执行解析。",
-      "recognizer_unavailable": "未安装或启用票据识别插件。",
-      "recognizer_label": "票据识别插件",
+      "recognizer_unavailable": "未安装或启用票据解析插件。",
+      "recognizer_label": "票据解析插件",
       "recognizer_select": "选择识别插件",
-      "recognizer_select_required": "请选择要使用的票据识别插件。",
+      "recognizer_select_required": "请选择要使用的票据解析插件。",
       "model_label": "识别模型",
       "model_select": "选择识别模型",
       "model_required": "该识别插件需要可用并已授权的模型。",
@@ -833,9 +833,9 @@
       "attachment_already_bound": "该票据已绑定到其他账单",
       "job_attachment_mismatch": "所选票据与解析结果不匹配",
       "parse_failed": "票据解析失败",
-      "recognizer_unavailable": "未安装或启用票据识别插件。",
-      "recognizer_selection_required": "启用了多个票据识别插件，请选择本次使用的插件。",
-      "recognizer_provider_unavailable": "所选票据识别插件未启用或不可用。",
+      "recognizer_unavailable": "未安装或启用票据解析插件。",
+      "recognizer_selection_required": "启用了多个票据解析插件，请选择本次使用的插件。",
+      "recognizer_provider_unavailable": "所选票据解析插件未启用或不可用。",
       "ocr_unavailable": "OCR 服务不可用，请检查是否安装 Tesseract。",
       "ocr_failed": "OCR 识别失败",
       "upload": {
@@ -927,7 +927,7 @@
       "external_data_consent_required": "发送票据到外部模型前需要用户确认",
       "tool_test_failed": "模型未按工具定义返回结构化结果",
       "json_schema_test_failed": "模型未按 JSON Schema 返回结构化结果",
-      "capability_test_failed": "模型未通过票据识别所需的图片能力测试"
+      "capability_test_failed": "模型未通过票据解析所需的图片能力测试"
     }
   }
 }

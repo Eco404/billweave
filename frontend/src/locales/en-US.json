@@ -168,7 +168,7 @@
       "plugin_page": "Plugin page",
       "plugin_pages": "Plugin pages",
       "webui_not_found": "Plugin page not found",
-      "receipt_maintenance": "Receipt recognition data maintenance",
+      "receipt_maintenance": "Receipt parsing data maintenance",
       "receipt_maintenance_hint": "Keep recent parse result versions and remove failed jobs that are not referenced by an expense or draft.",
       "result_version_retention_count": "Result versions retained per job",
       "failed_job_retention_days": "Failed job retention (days)",
@@ -276,12 +276,12 @@
       "uploaded_at": "Uploaded at: {value}",
       "parse_title": "Receipt parsing",
       "upload_first": "Upload a receipt before parsing.",
-      "recognizer_unavailable": "No receipt recognition plugin is installed and enabled.",
-      "recognizer_label": "Receipt recognition plugin",
-      "recognizer_select": "Select recognition plugin",
-      "recognizer_select_required": "Select the receipt recognition plugin to use.",
+      "recognizer_unavailable": "No receipt parsing plugin is installed and enabled.",
+      "recognizer_label": "Receipt parsing plugin",
+      "recognizer_select": "Select parsing plugin",
+      "recognizer_select_required": "Select the receipt parsing plugin to use.",
       "model_label": "Recognition model",
-      "model_select": "Select a recognition model",
+      "model_select": "Select a parsing model",
       "model_required": "This recognizer requires an available and authorized model.",
       "parse_success": "Receipt parsing completed",
       "parse_failed": "Receipt parsing failed",
@@ -833,9 +833,9 @@
       "attachment_already_bound": "This receipt is already bound to another expense",
       "job_attachment_mismatch": "The selected receipt does not match the parse result",
       "parse_failed": "Receipt parsing failed",
-      "recognizer_unavailable": "No receipt recognition plugin is installed and enabled.",
-      "recognizer_selection_required": "Multiple receipt recognition plugins are enabled. Select one for this parse.",
-      "recognizer_provider_unavailable": "The selected receipt recognition plugin is disabled or unavailable.",
+      "recognizer_unavailable": "No receipt parsing plugin is installed and enabled.",
+      "recognizer_selection_required": "Multiple receipt parsing plugins are enabled. Select one for this parse.",
+      "recognizer_provider_unavailable": "The selected receipt parsing plugin is disabled or unavailable.",
       "ocr_unavailable": "OCR is unavailable. Check whether Tesseract is installed.",
       "ocr_failed": "OCR failed",
       "upload": {
@@ -927,7 +927,7 @@
       "external_data_consent_required": "Confirm before sending receipt data to an external model",
       "tool_test_failed": "The model did not return a result matching the tool definition",
       "json_schema_test_failed": "The model did not return a result matching the JSON Schema",
-      "capability_test_failed": "The model did not pass the image capability required for receipt recognition"
+      "capability_test_failed": "The model did not pass the image capability required for receipt parsing"
     }
   }
 }

@@ -48,9 +48,9 @@ The context provides the plugin ID, plugin version, declared capabilities, data 
 and a plugin-specific logger. Core extension points resolve enabled providers by manifest capability through the
 plugin manager. A failing plugin is recorded as an error and does not prevent BillWeave from starting.
 
-## Receipt recognition capability
+## Receipt parsing capability
 
-Receipt recognition is provided by plugins declaring `receipt.recognizer`. BillWeave keeps attachment storage,
+Receipt parsing is provided by plugins declaring `receipt.recognizer`. BillWeave keeps attachment storage,
 parse jobs, permissions, and parsed-result persistence in core while the plugin converts a receipt file into raw text
 and structured candidates.
 
@@ -81,5 +81,5 @@ providers, and user-facing dispatch points should expose provider selection when
 cost, or quality differences. True incompatibilities should be declared explicitly by a future manifest conflict field
 and checked when enabling a plugin instead of being inferred from a shared capability name.
 
-The local OCR implementation is maintained in the sibling `billweave_plugin_receipt_recognition` repository. Build
+The local parser implementation is maintained in the sibling `billweave_plugin_local_receipt_parser` repository. Build
 its ZIP and upload it through System Settings > Plugin Management, then enable it before parsing receipts.
