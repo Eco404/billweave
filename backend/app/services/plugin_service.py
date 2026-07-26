@@ -30,7 +30,7 @@ from backend.app.models.plugin import InstalledPlugin
 from backend.app.plugins.contracts import PluginWebUIError
 from backend.app.plugins.loader import PluginLoadError, validate_entrypoint_source
 from backend.app.plugins.manager import PluginLifecycleError, plugin_manager
-from backend.app.plugins.manifest import PluginManifest
+from backend.app.plugins.manifest import PluginManifest, manifest_resources
 from backend.app.plugins.configuration import (
     clear_ephemeral_configuration,
     get_ephemeral_configuration,
@@ -43,6 +43,7 @@ from backend.app.schemas.plugin import (
     RuntimeCapabilityProviderRead,
     RuntimeCapabilityRead,
 )
+from backend.app.services.plugin_execution_service import disclosure_to_dict, list_execution_disclosures
 
 
 MAX_ARCHIVE_ENTRIES = 2000
@@ -74,35 +75,27 @@ def list_runtime_capabilities(db: Session, *, requesting_user_id: int) -> Runtim
                         plugin_id=provider.plugin_id,
                         name=(plugin_records.get(provider.plugin_id).name if plugin_records.get(provider.plugin_id) else provider.plugin_id),
                         version=provider.plugin_version,
-                        uses_models=bool(
-                            plugin_records.get(provider.plugin_id)
-                            and plugin_records[provider.plugin_id].manifest_json.get("uses_models")
-                        ),
+                        resources=sorted(provider.resources),
                         has_user_config=bool(
                             plugin_records.get(provider.plugin_id)
                             and plugin_records[provider.plugin_id].manifest_json.get("user_config_schema")
                         ),
-                        diagnostics_enabled=bool(
-                            _get_runtime_metadata(provider.instance, requesting_user_id).get("diagnostics_enabled")
-                        ),
+                        execution_disclosures=[
+                            disclosure_to_dict(item)
+                            for item in list_execution_disclosures(
+                                provider,
+                                requesting_user_id=requesting_user_id,
+                                capability=capability,
+                                strict=False,
+                            )
+                        ],
                     )
                     for provider in providers
                 ],
             )
             for capability, providers in runtime_capabilities.items()
         ]
-    )
-
-
-def _get_runtime_metadata(instance: object, requesting_user_id: int) -> dict:
-    method = getattr(instance, "get_runtime_metadata", None)
-    if not callable(method):
-        return {}
-    try:
-        metadata = method(requesting_user_id)
-    except Exception:
-        return {}
-    return metadata if isinstance(metadata, dict) else {}
+)
 
 
 async def install_plugin(db: Session, upload: UploadFile) -> InstalledPluginRead:
@@ -462,7 +455,9 @@ def serialize_plugin(
         author=record.author,
         homepage=record.homepage,
         billweave_version=record.billweave_version,
+        plugin_api_version=str(record.manifest_json.get("plugin_api_version") or ">=1.0.0,<2.0.0"),
         capabilities=list(record.capabilities or []),
+        resources=sorted(manifest_resources(record.manifest_json)),
         is_enabled=record.is_enabled,
         is_loaded=loaded,
         runtime_state=runtime_state,
@@ -472,7 +467,6 @@ def serialize_plugin(
         has_system_config=bool(record.manifest_json.get("config_schema")),
         has_user_config=bool(record.manifest_json.get("user_config_schema")),
         has_webui=bool(record.manifest_json.get("webui")),
-        uses_models=bool(record.manifest_json.get("uses_models")),
         install_action=install_action,
     )
 

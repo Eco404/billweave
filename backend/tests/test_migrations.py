@@ -141,7 +141,7 @@ def test_legacy_unversioned_database_is_adopted_and_upgraded(tmp_path: Path) -> 
 
     assert result.adopted_existing_schema is True
     assert result.previous_revision == "0001_legacy_schema"
-    assert result.current_revision == "0008_receipt_diagnostic_consent"
+    assert result.current_revision == "0009_plugin_execution_consents"
     assert result.backup_path is not None
     assert result.backup_path.exists()
 
@@ -169,9 +169,11 @@ def test_legacy_unversioned_database_is_adopted_and_upgraded(tmp_path: Path) -> 
     assert "provider_plugin_id" in {
         column["name"] for column in upgraded_inspector.get_columns("receipt_parse_jobs")
     }
-    assert "diagnostic_consent" in {
+    receipt_job_columns = {
         column["name"] for column in upgraded_inspector.get_columns("receipt_parse_jobs")
     }
+    assert "execution_consent_snapshot_json" in receipt_job_columns
+    assert "diagnostic_consent" not in receipt_job_columns
 
     backup_engine = create_engine(_sqlite_url(result.backup_path))
     try:

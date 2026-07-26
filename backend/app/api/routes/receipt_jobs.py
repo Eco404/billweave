@@ -1,4 +1,4 @@
-from fastapi import APIRouter
+from fastapi import APIRouter, Query
 
 from backend.app.api.deps import CurrentUser, DBSession
 from backend.app.api.serializers import serialize_receipt_job
@@ -32,9 +32,24 @@ def get_job(ledger_id: int, job_id: int, db: DBSession, current_user: CurrentUse
 
 
 @router.post("/{job_id}/retry", response_model=ReceiptJobRead)
-def retry_job(ledger_id: int, job_id: int, db: DBSession, current_user: CurrentUser) -> ReceiptJobRead:
-    require_ledger_role(db, current_user, ledger_id, AccessRole.EDITOR)
-    job = retry_receipt_job(db, ledger_id, job_id)
+def retry_job(
+    ledger_id: int,
+    job_id: int,
+    db: DBSession,
+    current_user: CurrentUser,
+    accepted_disclosure_id: list[str] = Query(default=[]),
+) -> ReceiptJobRead:
+    actual_role = require_ledger_role(db, current_user, ledger_id, AccessRole.EDITOR)
+    previous_job = get_receipt_job(db, ledger_id, job_id)
+    attachment = get_attachment(db, ledger_id, previous_job.attachment_id)
+    assert_attachment_write_permission(db, attachment, actor_user_id=current_user.id, actor_role=actual_role)
+    job = retry_receipt_job(
+        db,
+        ledger_id,
+        job_id,
+        requested_by_user_id=current_user.id,
+        accepted_disclosure_ids=accepted_disclosure_id,
+    )
     if job.status == ReceiptJobStatus.QUEUED:
         wake_receipt_job_poll()
     return serialize_receipt_job(job)

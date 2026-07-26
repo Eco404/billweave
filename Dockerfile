@@ -29,6 +29,7 @@ COPY backend/requirements-runtime.txt /tmp/requirements-runtime.txt
 RUN pip install --no-cache-dir -r /tmp/requirements-runtime.txt
 
 COPY backend /app/backend
+COPY billweave_plugin_sdk /app/billweave_plugin_sdk
 COPY alembic.ini /app/alembic.ini
 COPY --from=frontend-build /frontend/dist /app/frontend_dist
 RUN mkdir -p /app/storage /app/data /app/plugins /app/plugin_data /app/config

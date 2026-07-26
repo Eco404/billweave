@@ -5,9 +5,10 @@ from typing import Any
 
 from packaging.specifiers import InvalidSpecifier, SpecifierSet
 from packaging.version import InvalidVersion, Version
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from backend.app.version import APP_VERSION
+from billweave_plugin_sdk import MODEL_GATEWAY_RESOURCE, PLUGIN_API_VERSION
 
 
 PLUGIN_ID_PATTERN = re.compile(r"^[a-z][a-z0-9_-]{2,63}$")
@@ -29,12 +30,14 @@ class PluginManifest(BaseModel):
     homepage: str | None = Field(default=None, max_length=512)
     entrypoint: str = Field(min_length=3, max_length=255)
     billweave_version: str = Field(default=">=0.1.0,<1.0.0", min_length=1, max_length=128)
+    plugin_api_version: str = Field(default=">=1.0.0,<2.0.0", min_length=1, max_length=128)
     capabilities: list[str] = Field(default_factory=list, max_length=64)
+    resources: list[str] = Field(default_factory=list, max_length=64)
     requirements: str | None = Field(default=None, max_length=255)
     config_schema: str | None = Field(default=None, max_length=255)
     user_config_schema: str | None = Field(default=None, max_length=255)
     webui: str | None = Field(default=None, max_length=255)
-    uses_models: bool = False
+    uses_models: bool = Field(default=False, exclude=True)
 
     @field_validator("id")
     @classmethod
@@ -70,9 +73,20 @@ class PluginManifest(BaseModel):
             raise ValueError(f"does not support BillWeave {APP_VERSION}")
         return value
 
-    @field_validator("capabilities")
+    @field_validator("plugin_api_version")
     @classmethod
-    def validate_capabilities(cls, values: list[str]) -> list[str]:
+    def validate_plugin_api_version(cls, value: str) -> str:
+        try:
+            supported_versions = SpecifierSet(value)
+        except InvalidSpecifier as exc:
+            raise ValueError("must be a valid version specifier") from exc
+        if Version(PLUGIN_API_VERSION) not in supported_versions:
+            raise ValueError(f"does not support BillWeave plugin API {PLUGIN_API_VERSION}")
+        return value
+
+    @field_validator("capabilities", "resources")
+    @classmethod
+    def validate_named_contracts(cls, values: list[str]) -> list[str]:
         normalized: list[str] = []
         for value in values:
             item = value.strip()
@@ -81,6 +95,12 @@ class PluginManifest(BaseModel):
             if item not in normalized:
                 normalized.append(item)
         return normalized
+
+    @model_validator(mode="after")
+    def migrate_legacy_resource_declarations(self) -> "PluginManifest":
+        if self.uses_models and MODEL_GATEWAY_RESOURCE not in self.resources:
+            self.resources.append(MODEL_GATEWAY_RESOURCE)
+        return self
 
     @field_validator("requirements", "config_schema", "user_config_schema", "webui")
     @classmethod
@@ -93,3 +113,15 @@ class PluginManifest(BaseModel):
 
     def as_json(self) -> dict[str, Any]:
         return self.model_dump(mode="json")
+
+
+def manifest_resources(manifest_json: dict[str, Any] | None) -> frozenset[str]:
+    payload = manifest_json or {}
+    resources = {
+        item.strip()
+        for item in payload.get("resources", [])
+        if isinstance(item, str) and CAPABILITY_PATTERN.fullmatch(item.strip())
+    }
+    if payload.get("uses_models") is True:
+        resources.add(MODEL_GATEWAY_RESOURCE)
+    return frozenset(resources)

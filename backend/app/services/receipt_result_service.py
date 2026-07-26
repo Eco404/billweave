@@ -3,8 +3,8 @@ from __future__ import annotations
 from copy import deepcopy
 from typing import Any
 
+from billweave_plugin_sdk import RECEIPT_RESULT_SCHEMA_VERSION
 
-RECEIPT_RESULT_SCHEMA_VERSION = "receipt.parse_result.v2"
 KNOWN_ITEM_KINDS = {
     "item",
     "discount",

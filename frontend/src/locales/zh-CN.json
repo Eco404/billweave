@@ -48,6 +48,21 @@
       "status": "状态",
       "view_receipt": "查看票据"
     },
+    "execution_disclosure": {
+      "notice_title": "本次执行需要额外的数据授权",
+      "notice_description": "所选插件声明会在本次执行期间记录或保存敏感数据，开始前将显示具体内容并要求确认。",
+      "consent_title": "确认本次执行的数据处理方式？",
+      "consent_description": "插件声明本次执行会记录或保存以下数据：",
+      "consent_accept": "确认并继续",
+      "storage_target": "保存位置：{target}",
+      "data_categories": {
+        "original_file": "原始文件",
+        "processed_files": "处理后的文件和中间产物",
+        "runtime_logs": "运行日志",
+        "model_requests": "发送给模型的原始请求",
+        "model_responses": "模型的原始响应"
+      }
+    },
     "locale": {
       "label": "界面语言",
       "updated": "语言已更新",
@@ -283,11 +298,6 @@
       "model_label": "识别模型",
       "model_select": "选择识别模型",
       "model_required": "该识别插件需要可用并已授权的模型。",
-      "diagnostic_mode_title": "临时诊断模式已开启",
-      "diagnostic_mode_description": "解析期间会按任务记录票据原文件、处理后的图片或坐标文本、模型原始请求与响应以及运行日志。诊断数据可能包含完整票据内容和个人信息。",
-      "diagnostic_consent_title": "确认以诊断模式解析票据？",
-      "diagnostic_consent_description": "本次任务的完整输入、输出和中间文件将保存到服务器的插件数据目录中。仅在你了解这些数据可能包含敏感信息时继续。",
-      "diagnostic_consent_accept": "确认并开始解析",
       "parse_success": "票据解析完成",
       "parse_failed": "票据解析失败",
       "parsing": "正在解析票据，请稍候...",
@@ -841,7 +851,6 @@
       "recognizer_unavailable": "未安装或启用票据解析插件。",
       "recognizer_selection_required": "启用了多个票据解析插件，请选择本次使用的插件。",
       "recognizer_provider_unavailable": "所选票据解析插件未启用或不可用。",
-      "diagnostic_consent_required": "当前解析插件已开启诊断模式，开始前需要再次确认。",
       "ocr_unavailable": "OCR 服务不可用，请检查是否安装 Tesseract。",
       "ocr_failed": "OCR 识别失败",
       "upload": {
@@ -892,7 +901,10 @@
       "webui_not_found": "插件没有提供 WebUI 页面",
       "not_enabled": "插件未启用或尚未成功加载",
       "webui_action_invalid": "插件页面请求无效",
-      "webui_action_failed": "插件页面操作失败：{reason}"
+      "webui_action_failed": "插件页面操作失败：{reason}",
+      "resource_not_declared": "插件没有声明使用所请求的系统资源",
+      "execution_disclosure_consent_required": "开始执行前需要确认插件声明的数据处理方式",
+      "execution_disclosure_invalid": "插件返回了无效的执行披露信息"
     },
     "model": {
       "personal_grant_scope": "个人模型只能授权给当前用户自己的插件调用",

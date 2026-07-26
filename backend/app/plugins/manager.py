@@ -15,7 +15,9 @@ from backend.app.plugins.capability_registry import validate_capability_provider
 from backend.app.plugins.contracts import BillWeavePlugin, CapabilityProvider, PluginContext, PluginWebUIError
 from backend.app.plugins.configuration import HostPluginConfigurationStore, clear_ephemeral_configuration
 from backend.app.plugins.loader import LoadedPlugin, PluginLoadError, load_plugin, unload_plugin
+from backend.app.plugins.manifest import manifest_resources
 from backend.app.plugins.model_gateway import HostPluginModelGateway
+from billweave_plugin_sdk import MODEL_GATEWAY_RESOURCE
 
 
 logger = logging.getLogger(__name__)
@@ -128,6 +130,7 @@ class PluginManager:
                         CapabilityProvider(
                             plugin_id=runtime.context.plugin_id,
                             plugin_version=runtime.context.plugin_version,
+                            resources=runtime.context.resources,
                             instance=runtime.loaded_plugin.instance,
                         )
                         for runtime in self._runtimes.values()
@@ -160,14 +163,19 @@ class PluginManager:
         config_dir = settings.plugin_config_path / plugin.plugin_id
         data_dir.mkdir(parents=True, exist_ok=True)
         config_dir.mkdir(parents=True, exist_ok=True)
+        resources = manifest_resources(plugin.manifest_json)
         context = PluginContext(
             plugin_id=plugin.plugin_id,
             plugin_version=plugin.version,
             capabilities=frozenset(plugin.capabilities or []),
+            resources=resources,
             data_dir=data_dir,
             config_dir=config_dir,
             logger=logging.getLogger(f"billweave.plugin.{plugin.plugin_id}"),
-            models=HostPluginModelGateway(plugin.plugin_id),
+            models=HostPluginModelGateway(
+                plugin.plugin_id,
+                resource_enabled=MODEL_GATEWAY_RESOURCE in resources,
+            ),
             configuration=HostPluginConfigurationStore(config_dir),
         )
         loaded = load_plugin(

@@ -61,7 +61,7 @@ docker compose up -d --build
 也可以只构建镜像：
 
 ```bash
-docker build -t billweave:0.2.0 .
+docker build -t billweave:0.3.0 .
 ```
 
 ### 3. 持久化目录

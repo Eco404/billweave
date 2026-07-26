@@ -23,10 +23,16 @@ from backend.app.services.model_provider_service import (
 class HostPluginModelGateway:
     """Bound host service that prevents plugins from impersonating another plugin."""
 
-    def __init__(self, plugin_id: str) -> None:
+    def __init__(self, plugin_id: str, *, resource_enabled: bool = True) -> None:
         self._plugin_id = plugin_id
+        self._resource_enabled = resource_enabled
+
+    def _require_resource(self) -> None:
+        if not self._resource_enabled:
+            raise ModelGatewayError("error.plugin.resource_not_declared")
 
     def list_available(self, requesting_user_id: int) -> tuple[dict[str, Any], ...]:
+        self._require_resource()
         with SessionLocal() as db:
             user = db.get(User, requesting_user_id)
             if user is None or not user.is_active:
@@ -40,6 +46,7 @@ class HostPluginModelGateway:
         *,
         model_profile_id: int | None = None,
     ) -> PluginModelResponse:
+        self._require_resource()
         with SessionLocal() as db:
             user = db.get(User, requesting_user_id)
             if user is None or not user.is_active:

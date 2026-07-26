@@ -14,3 +14,4 @@ Existing history:
 * 0002_current_schema: current permission groups, locales, expense editors,
   and removal of deprecated authorization tables
 * 0008_receipt_diagnostic_consent: per-task consent for sensitive plugin diagnostics
+* 0009_plugin_execution_consents: generic per-execution plugin disclosure consent snapshots

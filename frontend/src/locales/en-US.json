@@ -48,6 +48,21 @@
       "status": "Status",
       "view_receipt": "View receipt"
     },
+    "execution_disclosure": {
+      "notice_title": "This execution requires additional data authorization",
+      "notice_description": "The selected plugin declares that it records or stores sensitive data during this execution. You will review and confirm the details before it starts.",
+      "consent_title": "Confirm data handling for this execution?",
+      "consent_description": "The plugin declares that this execution records or stores:",
+      "consent_accept": "Confirm and continue",
+      "storage_target": "Storage target: {target}",
+      "data_categories": {
+        "original_file": "Original file",
+        "processed_files": "Processed files and intermediate artifacts",
+        "runtime_logs": "Runtime logs",
+        "model_requests": "Raw model requests",
+        "model_responses": "Raw model responses"
+      }
+    },
     "locale": {
       "label": "Interface language",
       "updated": "Language updated",
@@ -283,11 +298,6 @@
       "model_label": "Recognition model",
       "model_select": "Select a parsing model",
       "model_required": "This recognizer requires an available and authorized model.",
-      "diagnostic_mode_title": "Temporary diagnostics are enabled",
-      "diagnostic_mode_description": "Each parsing task records the original receipt, processed images or positioned text, raw model requests and responses, and runtime logs. Diagnostic data may contain the complete receipt and personal information.",
-      "diagnostic_consent_title": "Parse this receipt in diagnostic mode?",
-      "diagnostic_consent_description": "The complete input, output, and intermediate files for this task will be stored in the server's plugin data directory. Continue only if you understand that this data may be sensitive.",
-      "diagnostic_consent_accept": "Confirm and start parsing",
       "parse_success": "Receipt parsing completed",
       "parse_failed": "Receipt parsing failed",
       "parsing": "Parsing receipt, please wait...",
@@ -841,7 +851,6 @@
       "recognizer_unavailable": "No receipt parsing plugin is installed and enabled.",
       "recognizer_selection_required": "Multiple receipt parsing plugins are enabled. Select one for this parse.",
       "recognizer_provider_unavailable": "The selected receipt parsing plugin is disabled or unavailable.",
-      "diagnostic_consent_required": "The selected parser is in diagnostic mode. Confirm again before starting.",
       "ocr_unavailable": "OCR is unavailable. Check whether Tesseract is installed.",
       "ocr_failed": "OCR failed",
       "upload": {
@@ -892,7 +901,10 @@
       "webui_not_found": "The plugin did not provide a WebUI page",
       "not_enabled": "The plugin is disabled or failed to load",
       "webui_action_invalid": "Invalid plugin page request",
-      "webui_action_failed": "Plugin page action failed: {reason}"
+      "webui_action_failed": "Plugin page action failed: {reason}",
+      "resource_not_declared": "The plugin did not declare the requested host resource",
+      "execution_disclosure_consent_required": "Confirm the plugin's declared data handling before execution",
+      "execution_disclosure_invalid": "The plugin returned invalid execution disclosure data"
     },
     "model": {
       "personal_grant_scope": "Personal models can only be authorized for their owner's plugin requests",

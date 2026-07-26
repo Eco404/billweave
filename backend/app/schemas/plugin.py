@@ -15,7 +15,9 @@ class InstalledPluginRead(APIModel):
     author: str | None = None
     homepage: str | None = None
     billweave_version: str
+    plugin_api_version: str
     capabilities: list[str]
+    resources: list[str]
     is_enabled: bool
     is_loaded: bool
     runtime_state: Literal["disabled", "enabled", "error"]
@@ -25,7 +27,6 @@ class InstalledPluginRead(APIModel):
     has_system_config: bool = False
     has_user_config: bool = False
     has_webui: bool = False
-    uses_models: bool = False
     install_action: Literal["installed", "upgraded"] | None = None
 
 
@@ -48,13 +49,22 @@ class PluginWebUIActionResponse(APIModel):
     data: dict[str, Any]
 
 
+class RuntimeExecutionDisclosureRead(APIModel):
+    disclosure_id: str
+    revision: str
+    kind: str
+    data_categories: list[str]
+    storage_target: str
+    scope: str
+
+
 class RuntimeCapabilityProviderRead(APIModel):
     plugin_id: str
     name: str
     version: str
-    uses_models: bool = False
+    resources: list[str] = Field(default_factory=list)
     has_user_config: bool = False
-    diagnostics_enabled: bool = False
+    execution_disclosures: list[RuntimeExecutionDisclosureRead] = Field(default_factory=list)
 
 
 class RuntimeCapabilityRead(APIModel):

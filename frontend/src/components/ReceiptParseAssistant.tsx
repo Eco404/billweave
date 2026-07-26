@@ -35,6 +35,8 @@ interface EditableReceiptItem extends ParsedReceiptItem {
   amount: number | null;
 }
 
+const MODEL_GATEWAY_RESOURCE = 'model_gateway';
+
 class ConsentCancelledError extends Error {}
 
 interface ReceiptParseAssistantUpdate {
@@ -235,9 +237,10 @@ export function ReceiptParseAssistantContent({
   const availableModelsQuery = useQuery({
     queryKey: ['available-model-profiles', selectedProviderId],
     queryFn: () => api.get<AvailableModelProfile[]>(`/model-providers/available/${selectedProviderId}`),
-    enabled: open && Boolean(selectedProviderId && selectedProvider?.uses_models),
+    enabled: open && Boolean(selectedProviderId && selectedProvider?.resources.includes(MODEL_GATEWAY_RESOURCE)),
   });
-  const requiresModel = Boolean(selectedProvider?.uses_models);
+  const requiresModel = Boolean(selectedProvider?.resources.includes(MODEL_GATEWAY_RESOURCE));
+  const executionDisclosures = selectedProvider?.execution_disclosures ?? [];
   const selectedModelProfile = availableModelsQuery.data?.find((profile) => profile.id === selectedModelProfileId);
 
   const memberNameMap = useMemo(() => new Map(members.map((member) => [member.id, member.name])), [members]);
@@ -262,22 +265,41 @@ export function ReceiptParseAssistantContent({
       if (requiresModel && !selectedModelProfileId) {
         throw new Error(t('ui.receipt.model_required'));
       }
-      let diagnosticConsentGranted = false;
-      if (selectedProvider?.diagnostics_enabled) {
-        diagnosticConsentGranted = await new Promise<boolean>((resolve) => {
+      let acceptedDisclosureIds: string[] = [];
+      if (executionDisclosures.length > 0) {
+        const disclosureConsentGranted = await new Promise<boolean>((resolve) => {
           Modal.confirm({
-            title: t('ui.receipt.diagnostic_consent_title'),
-            content: t('ui.receipt.diagnostic_consent_description'),
-            okText: t('ui.receipt.diagnostic_consent_accept'),
+            title: t('ui.execution_disclosure.consent_title'),
+            content: (
+              <div className="stack-tight">
+                <Typography.Text>{t('ui.execution_disclosure.consent_description')}</Typography.Text>
+                <ul>
+                  {Array.from(new Set(executionDisclosures.flatMap((item) => item.data_categories))).map(
+                    (category) => (
+                      <li key={category}>
+                        {t(`ui.execution_disclosure.data_categories.${category}`, { category })}
+                      </li>
+                    ),
+                  )}
+                </ul>
+                <Typography.Text type="secondary">
+                  {t('ui.execution_disclosure.storage_target', {
+                    target: executionDisclosures.map((item) => item.storage_target).join(', '),
+                  })}
+                </Typography.Text>
+              </div>
+            ),
+            okText: t('ui.execution_disclosure.consent_accept'),
             cancelText: t('ui.common.cancel'),
             okButtonProps: { danger: true },
             onOk: () => resolve(true),
             onCancel: () => resolve(false),
           });
         });
-        if (!diagnosticConsentGranted) {
+        if (!disclosureConsentGranted) {
           throw new ConsentCancelledError();
         }
+        acceptedDisclosureIds = executionDisclosures.map((item) => item.disclosure_id);
       }
       if (requiresModel && selectedModelProfile?.consent_required && !selectedModelProfile.consented) {
         const accepted = await new Promise<boolean>((resolve) => {
@@ -319,9 +341,7 @@ export function ReceiptParseAssistantContent({
       if (force) {
         params.set('force', 'true');
       }
-      if (diagnosticConsentGranted) {
-        params.set('diagnostic_consent', 'true');
-      }
+      acceptedDisclosureIds.forEach((disclosureId) => params.append('accepted_disclosure_id', disclosureId));
       setParseRequestStartedAt(Date.now());
       return api.post<ReceiptJob>(`/ledgers/${ledgerId}/attachments/${attachment.id}/parse?${params}`);
     },
@@ -838,12 +858,12 @@ export function ReceiptParseAssistantContent({
             <Alert type="warning" message={t('ui.receipt.recognizer_unavailable')} />
           ) : null}
 
-          {selectedProvider?.diagnostics_enabled ? (
+          {executionDisclosures.length > 0 ? (
             <Alert
               type="warning"
               showIcon
-              message={t('ui.receipt.diagnostic_mode_title')}
-              description={t('ui.receipt.diagnostic_mode_description')}
+              message={t('ui.execution_disclosure.notice_title')}
+              description={t('ui.execution_disclosure.notice_description')}
             />
           ) : null}
 

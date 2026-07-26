@@ -43,7 +43,7 @@ def parse_attachment_route(
     provider_plugin_id: str | None = Query(default=None, max_length=64),
     model_profile_id: int | None = Query(default=None, gt=0),
     force: bool = Query(default=False),
-    diagnostic_consent: bool = Query(default=False),
+    accepted_disclosure_id: list[str] = Query(default=[]),
 ) -> ReceiptJobRead:
     actual_role = require_ledger_role(db, current_user, ledger_id, AccessRole.EDITOR)
     attachment = get_attachment(db, ledger_id, attachment_id)
@@ -56,7 +56,7 @@ def parse_attachment_route(
         requested_by_user_id=current_user.id,
         model_profile_id=model_profile_id,
         force=force,
-        diagnostic_consent=diagnostic_consent,
+        accepted_disclosure_ids=accepted_disclosure_id,
     )
     if job.status == ReceiptJobStatus.QUEUED:
         wake_receipt_job_poll()

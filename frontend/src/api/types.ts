@@ -42,7 +42,9 @@ export interface InstalledPlugin {
   author: string | null;
   homepage: string | null;
   billweave_version: string;
+  plugin_api_version: string;
   capabilities: string[];
+  resources: string[];
   is_enabled: boolean;
   is_loaded: boolean;
   runtime_state: PluginRuntimeState;
@@ -52,17 +54,25 @@ export interface InstalledPlugin {
   has_system_config: boolean;
   has_user_config: boolean;
   has_webui: boolean;
-  uses_models: boolean;
   install_action?: 'installed' | 'upgraded' | null;
+}
+
+export interface RuntimeExecutionDisclosure {
+  disclosure_id: string;
+  revision: string;
+  kind: string;
+  data_categories: string[];
+  storage_target: string;
+  scope: string;
 }
 
 export interface RuntimeCapabilityProvider {
   plugin_id: string;
   name: string;
   version: string;
-  uses_models: boolean;
+  resources: string[];
   has_user_config: boolean;
-  diagnostics_enabled: boolean;
+  execution_disclosures: RuntimeExecutionDisclosure[];
 }
 
 export interface RuntimeCapability {

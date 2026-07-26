@@ -10,7 +10,6 @@ from backend.app.core.messages import raise_app_error
 from backend.app.core.security import utcnow
 from backend.app.models.attachment import Attachment, ReceiptParseJob, ReceiptParseResultVersion
 from backend.app.models.model_provider import ModelProfile
-from backend.app.models.plugin import InstalledPlugin
 from backend.app.models.user import User
 from backend.app.models.enums import AccessRole, ExpenseSourceType, ReceiptJobStatus
 from backend.app.models.expense import Expense
@@ -19,11 +18,17 @@ from backend.app.plugins.receipt_recognition import ReceiptRecognitionError
 from backend.app.services.expense_draft_service import clear_attachment_from_drafts
 from backend.app.services.file_service import absolute_storage_path, delete_storage_file, save_receipt_upload
 from backend.app.services.receipt_recognition_service import (
-    get_receipt_recognizer_runtime_metadata,
     list_receipt_recognizers,
     recognize_receipt,
     refresh_parsed_result,
     resolve_receipt_recognizer,
+)
+from backend.app.services.plugin_execution_service import (
+    PluginExecutionConsentRequired,
+    PluginExecutionDisclosureError,
+    build_execution_consent_snapshot,
+    list_execution_disclosures,
+    validate_execution_consent_snapshot,
 )
 from backend.app.services.receipt_result_service import normalize_receipt_result
 from backend.app.services.model_provider_service import (
@@ -31,6 +36,7 @@ from backend.app.services.model_provider_service import (
     resolve_available_model_profile_id,
 )
 from backend.app.tasks.events import task_event_broker
+from billweave_plugin_sdk import MODEL_GATEWAY_RESOURCE, RECEIPT_RECOGNIZER_CAPABILITY
 
 
 UNBOUND_ATTACHMENT_TTL_HOURS = 24
@@ -140,7 +146,7 @@ def _create_receipt_job(
     provider_plugin_id: str | None,
     requested_by_user_id: int,
     model_profile_id: int | None,
-    diagnostic_consent: bool = False,
+    execution_consent_snapshot_json: dict | None = None,
 ) -> ReceiptParseJob:
     now = utcnow()
     job = ReceiptParseJob(
@@ -150,7 +156,7 @@ def _create_receipt_job(
         provider_plugin_id=provider_plugin_id,
         requested_by_user_id=requested_by_user_id,
         model_profile_id=model_profile_id,
-        diagnostic_consent=diagnostic_consent,
+        execution_consent_snapshot_json=execution_consent_snapshot_json,
         created_at=now,
         updated_at=now,
     )
@@ -167,9 +173,17 @@ def _process_receipt_job(db: Session, job: ReceiptParseJob, attachment: Attachme
     db.refresh(job)
     try:
         provider = resolve_receipt_recognizer(job.provider_plugin_id)
-        runtime_metadata = get_receipt_recognizer_runtime_metadata(provider, job.requested_by_user_id)
-        if bool(runtime_metadata.get("diagnostics_enabled")) and not job.diagnostic_consent:
-            raise ReceiptRecognitionError("error.receipt.diagnostic_consent_required")
+        disclosures = list_execution_disclosures(
+            provider,
+            requesting_user_id=job.requested_by_user_id,
+            capability=RECEIPT_RECOGNIZER_CAPABILITY,
+        )
+        validate_execution_consent_snapshot(
+            provider,
+            capability=RECEIPT_RECOGNIZER_CAPABILITY,
+            disclosures=disclosures,
+            snapshot=job.execution_consent_snapshot_json,
+        )
         job.provider_plugin_id = provider.plugin_id
         db.commit()
         db.refresh(job)
@@ -216,6 +230,10 @@ def _process_receipt_job(db: Session, job: ReceiptParseJob, attachment: Attachme
         return job
     except ReceiptRecognitionError as exc:
         error_code = exc.code
+    except PluginExecutionConsentRequired:
+        error_code = "error.plugin.execution_disclosure_consent_required"
+    except PluginExecutionDisclosureError:
+        error_code = "error.plugin.execution_disclosure_invalid"
     except Exception:
         error_code = "error.receipt.parse_failed"
 
@@ -261,7 +279,7 @@ def parse_attachment(
     requested_by_user_id: int,
     model_profile_id: int | None = None,
     force: bool = False,
-    diagnostic_consent: bool = False,
+    accepted_disclosure_ids: list[str] | None = None,
 ) -> ReceiptParseJob:
     attachment = get_attachment(db, ledger_id, attachment_id)
     latest_job = _latest_attachment_job(attachment)
@@ -292,12 +310,28 @@ def parse_attachment(
             error_code=exc.code,
         )
 
-    runtime_metadata = get_receipt_recognizer_runtime_metadata(provider, requested_by_user_id)
-    if bool(runtime_metadata.get("diagnostics_enabled")) and not diagnostic_consent:
-        raise_app_error(status.HTTP_409_CONFLICT, "error.receipt.diagnostic_consent_required")
+    try:
+        disclosures = list_execution_disclosures(
+            provider,
+            requesting_user_id=requested_by_user_id,
+            capability=RECEIPT_RECOGNIZER_CAPABILITY,
+        )
+        consent_snapshot = build_execution_consent_snapshot(
+            provider,
+            capability=RECEIPT_RECOGNIZER_CAPABILITY,
+            disclosures=disclosures,
+            accepted_disclosure_ids=accepted_disclosure_ids,
+        )
+    except PluginExecutionConsentRequired as exc:
+        raise_app_error(
+            status.HTTP_409_CONFLICT,
+            "error.plugin.execution_disclosure_consent_required",
+            disclosure_ids=",".join(exc.disclosure_ids),
+        )
+    except PluginExecutionDisclosureError:
+        raise_app_error(status.HTTP_500_INTERNAL_SERVER_ERROR, "error.plugin.execution_disclosure_invalid")
 
-    plugin_record = db.scalar(select(InstalledPlugin).where(InstalledPlugin.plugin_id == provider.plugin_id))
-    if plugin_record and bool((plugin_record.manifest_json or {}).get("uses_models")):
+    if MODEL_GATEWAY_RESOURCE in provider.resources:
         requesting_user = db.get(User, requested_by_user_id)
         if requesting_user is None or not requesting_user.is_active:
             raise_app_error(status.HTTP_403_FORBIDDEN, "error.model.user_not_found")
@@ -322,7 +356,7 @@ def parse_attachment(
         provider_plugin_id=provider.plugin_id,
         requested_by_user_id=requested_by_user_id,
         model_profile_id=model_profile_id,
-        diagnostic_consent=diagnostic_consent,
+        execution_consent_snapshot_json=consent_snapshot,
     )
     return job
 
@@ -369,16 +403,24 @@ def delete_attachment(db: Session, ledger_id: int, attachment_id: int) -> None:
     delete_storage_file(attachment.file_path)
 
 
-def retry_receipt_job(db: Session, ledger_id: int, job_id: int) -> ReceiptParseJob:
+def retry_receipt_job(
+    db: Session,
+    ledger_id: int,
+    job_id: int,
+    *,
+    requested_by_user_id: int,
+    accepted_disclosure_ids: list[str] | None = None,
+) -> ReceiptParseJob:
     job = get_receipt_job(db, ledger_id, job_id)
     return parse_attachment(
         db,
         ledger_id,
         job.attachment_id,
         provider_plugin_id=job.provider_plugin_id,
-        requested_by_user_id=job.requested_by_user_id,
+        requested_by_user_id=requested_by_user_id,
         model_profile_id=job.model_profile_id,
         force=True,
+        accepted_disclosure_ids=accepted_disclosure_ids,
     )
 
 

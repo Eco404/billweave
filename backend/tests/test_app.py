@@ -165,11 +165,12 @@ def enable_test_receipt_recognizer(
         "version": "1.0.0",
         "entrypoint": f"{module_name}:Plugin",
         "billweave_version": ">=0.1.0,<1.0.0",
+        "plugin_api_version": ">=1.0.0,<2.0.0",
         "capabilities": ["receipt.recognizer"],
-        "uses_models": uses_models,
+        "resources": ["model_gateway"] if uses_models else [],
     }
     source = """
-from backend.app.plugins import BillWeavePlugin, ReceiptRecognitionResult
+from billweave_plugin_sdk import BillWeavePlugin, PluginExecutionDisclosure, ReceiptRecognitionResult
 
 class Plugin(BillWeavePlugin):
     def recognize_receipt(self, request):
@@ -198,10 +199,19 @@ class Plugin(BillWeavePlugin):
     def refresh_parsed_result(self, parsed_result):
         return dict(parsed_result)
 """
-    source += (
-        "\n    def get_runtime_metadata(self, requesting_user_id):\n"
-        "        return {'diagnostics_enabled': " + repr(diagnostics_enabled) + "}\n"
-    )
+    if diagnostics_enabled:
+        source += """
+    def get_execution_disclosures(self, requesting_user_id, capability):
+        return (
+            PluginExecutionDisclosure(
+                disclosure_id="temporary-diagnostics",
+                revision="1",
+                kind="sensitive_data_storage",
+                data_categories=("original_file", "runtime_logs"),
+                storage_target="plugin_data",
+            ),
+        )
+"""
     archive_buffer = BytesIO()
     with zipfile.ZipFile(archive_buffer, "w", zipfile.ZIP_DEFLATED) as archive:
         archive.writestr("plugin.json", json.dumps(manifest))
@@ -1330,7 +1340,7 @@ def test_receipt_recognizers_can_coexist_and_require_explicit_selection(client):
     assert selected_response.json()["provider_plugin_id"] == "test-receipt-recognizer-b"
 
 
-def test_receipt_diagnostics_require_explicit_consent(client):
+def test_receipt_execution_disclosures_require_explicit_consent(client):
     initialize_superadmin(client)
     enable_test_receipt_recognizer(client, diagnostics_enabled=True)
 
@@ -1341,7 +1351,18 @@ def test_receipt_diagnostics_require_explicit_consent(client):
         for item in capabilities_response.json()["capabilities"]
         if item["capability"] == "receipt.recognizer"
     )
-    assert receipt_capability["providers"][0]["diagnostics_enabled"] is True
+    provider = receipt_capability["providers"][0]
+    assert provider["resources"] == []
+    assert provider["execution_disclosures"] == [
+        {
+            "disclosure_id": "temporary-diagnostics",
+            "revision": "1",
+            "kind": "sensitive_data_storage",
+            "data_categories": ["original_file", "runtime_logs"],
+            "storage_target": "plugin_data",
+            "scope": "per_execution",
+        }
+    ]
 
     ledger = create_ledger(client)
     upload_response = client.post(
@@ -1356,14 +1377,19 @@ def test_receipt_diagnostics_require_explicit_consent(client):
     )
     assert rejected_response.status_code == 409, rejected_response.text
     assert rejected_response.json()["detail"] == {
-        "code": "error.receipt.diagnostic_consent_required",
-        "params": {},
+        "code": "error.plugin.execution_disclosure_consent_required",
+        "params": {"disclosure_ids": "temporary-diagnostics"},
     }
 
     accepted_response = client.post(
-        f"/api/ledgers/{ledger['id']}/attachments/{attachment_id}/parse?diagnostic_consent=true"
+        f"/api/ledgers/{ledger['id']}/attachments/{attachment_id}/parse"
+        "?accepted_disclosure_id=temporary-diagnostics"
     )
     assert accepted_response.status_code == 200, accepted_response.text
+    with SessionLocal() as db:
+        queued_job = db.get(ReceiptParseJob, accepted_response.json()["id"])
+        assert queued_job is not None
+        assert queued_job.execution_consent_snapshot_json["disclosures"] == provider["execution_disclosures"]
     accepted_response = complete_receipt_job(client, ledger["id"], accepted_response)
     assert accepted_response.json()["status"] == "done"
 
