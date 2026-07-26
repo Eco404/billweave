@@ -13,3 +13,4 @@ Existing history:
 * 0001_legacy_schema: final schema used before Alembic versioning
 * 0002_current_schema: current permission groups, locales, expense editors,
   and removal of deprecated authorization tables
+* 0008_receipt_diagnostic_consent: per-task consent for sensitive plugin diagnostics

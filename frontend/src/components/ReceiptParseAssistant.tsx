@@ -262,6 +262,23 @@ export function ReceiptParseAssistantContent({
       if (requiresModel && !selectedModelProfileId) {
         throw new Error(t('ui.receipt.model_required'));
       }
+      let diagnosticConsentGranted = false;
+      if (selectedProvider?.diagnostics_enabled) {
+        diagnosticConsentGranted = await new Promise<boolean>((resolve) => {
+          Modal.confirm({
+            title: t('ui.receipt.diagnostic_consent_title'),
+            content: t('ui.receipt.diagnostic_consent_description'),
+            okText: t('ui.receipt.diagnostic_consent_accept'),
+            cancelText: t('ui.common.cancel'),
+            okButtonProps: { danger: true },
+            onOk: () => resolve(true),
+            onCancel: () => resolve(false),
+          });
+        });
+        if (!diagnosticConsentGranted) {
+          throw new ConsentCancelledError();
+        }
+      }
       if (requiresModel && selectedModelProfile?.consent_required && !selectedModelProfile.consented) {
         const accepted = await new Promise<boolean>((resolve) => {
           Modal.confirm({
@@ -301,6 +318,9 @@ export function ReceiptParseAssistantContent({
       }
       if (force) {
         params.set('force', 'true');
+      }
+      if (diagnosticConsentGranted) {
+        params.set('diagnostic_consent', 'true');
       }
       setParseRequestStartedAt(Date.now());
       return api.post<ReceiptJob>(`/ledgers/${ledgerId}/attachments/${attachment.id}/parse?${params}`);
@@ -816,6 +836,15 @@ export function ReceiptParseAssistantContent({
 
           {!capabilitiesQuery.isLoading && !recognizerAvailable ? (
             <Alert type="warning" message={t('ui.receipt.recognizer_unavailable')} />
+          ) : null}
+
+          {selectedProvider?.diagnostics_enabled ? (
+            <Alert
+              type="warning"
+              showIcon
+              message={t('ui.receipt.diagnostic_mode_title')}
+              description={t('ui.receipt.diagnostic_mode_description')}
+            />
           ) : null}
 
           {displayWarnings.length ? (

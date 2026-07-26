@@ -156,6 +156,7 @@ def enable_test_receipt_recognizer(
     plugin_id: str = "test-receipt-recognizer",
     plugin_name: str = "Test Receipt Recognizer",
     uses_models: bool = False,
+    diagnostics_enabled: bool = False,
 ) -> None:
     module_name = plugin_id.replace("-", "_")
     manifest = {
@@ -197,6 +198,10 @@ class Plugin(BillWeavePlugin):
     def refresh_parsed_result(self, parsed_result):
         return dict(parsed_result)
 """
+    source += (
+        "\n    def get_runtime_metadata(self, requesting_user_id):\n"
+        "        return {'diagnostics_enabled': " + repr(diagnostics_enabled) + "}\n"
+    )
     archive_buffer = BytesIO()
     with zipfile.ZipFile(archive_buffer, "w", zipfile.ZIP_DEFLATED) as archive:
         archive.writestr("plugin.json", json.dumps(manifest))
@@ -1323,6 +1328,44 @@ def test_receipt_recognizers_can_coexist_and_require_explicit_selection(client):
     selected_response = complete_receipt_job(client, ledger["id"], selected_response)
     assert selected_response.json()["status"] == "done"
     assert selected_response.json()["provider_plugin_id"] == "test-receipt-recognizer-b"
+
+
+def test_receipt_diagnostics_require_explicit_consent(client):
+    initialize_superadmin(client)
+    enable_test_receipt_recognizer(client, diagnostics_enabled=True)
+
+    capabilities_response = client.get("/api/system/capabilities")
+    assert capabilities_response.status_code == 200, capabilities_response.text
+    receipt_capability = next(
+        item
+        for item in capabilities_response.json()["capabilities"]
+        if item["capability"] == "receipt.recognizer"
+    )
+    assert receipt_capability["providers"][0]["diagnostics_enabled"] is True
+
+    ledger = create_ledger(client)
+    upload_response = client.post(
+        f"/api/ledgers/{ledger['id']}/attachments",
+        files={"file": ("sample_receipt.pdf", BytesIO(build_test_pdf(["TOTAL 12.34"])), "application/pdf")},
+    )
+    assert upload_response.status_code == 200, upload_response.text
+    attachment_id = upload_response.json()["attachment"]["id"]
+
+    rejected_response = client.post(
+        f"/api/ledgers/{ledger['id']}/attachments/{attachment_id}/parse"
+    )
+    assert rejected_response.status_code == 409, rejected_response.text
+    assert rejected_response.json()["detail"] == {
+        "code": "error.receipt.diagnostic_consent_required",
+        "params": {},
+    }
+
+    accepted_response = client.post(
+        f"/api/ledgers/{ledger['id']}/attachments/{attachment_id}/parse?diagnostic_consent=true"
+    )
+    assert accepted_response.status_code == 200, accepted_response.text
+    accepted_response = complete_receipt_job(client, ledger["id"], accepted_response)
+    assert accepted_response.json()["status"] == "done"
 
 
 def test_expense_draft_lifecycle_and_delete_cleans_attachment(client):

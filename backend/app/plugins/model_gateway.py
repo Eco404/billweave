@@ -74,6 +74,7 @@ class HostPluginModelGateway:
                         response_format=request.response_format,
                         parameters=request.parameters or {},
                         operation_id=request.operation_id,
+                        include_raw_exchange=request.include_raw_exchange,
                     ),
                 )
             )

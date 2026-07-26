@@ -52,7 +52,12 @@ export function PluginConfigurationEditor({ pluginId, scope, onSaved }: PluginCo
       api.put<PluginConfiguration>(`${prefix}/config`, { values }),
     onSuccess: async (result) => {
       form.setFieldsValue(result.values);
-      await queryClient.invalidateQueries({ queryKey });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey }),
+        scope === 'system'
+          ? queryClient.invalidateQueries({ queryKey: ['system-capabilities'] })
+          : Promise.resolve(),
+      ]);
       message.success(t('ui.system.config_saved'));
       onSaved?.();
     },

@@ -54,6 +54,7 @@ class RuntimeCapabilityProviderRead(APIModel):
     version: str
     uses_models: bool = False
     has_user_config: bool = False
+    diagnostics_enabled: bool = False
 
 
 class RuntimeCapabilityRead(APIModel):

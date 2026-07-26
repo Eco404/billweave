@@ -54,7 +54,7 @@ def list_plugins(db: Session) -> list[InstalledPluginRead]:
     return [serialize_plugin(record) for record in records]
 
 
-def list_runtime_capabilities(db: Session) -> RuntimeCapabilitiesRead:
+def list_runtime_capabilities(db: Session, *, requesting_user_id: int) -> RuntimeCapabilitiesRead:
     runtime_capabilities = plugin_manager.get_runtime_capabilities()
     plugin_ids = {provider.plugin_id for providers in runtime_capabilities.values() for provider in providers}
     plugin_records = (
@@ -82,6 +82,9 @@ def list_runtime_capabilities(db: Session) -> RuntimeCapabilitiesRead:
                             plugin_records.get(provider.plugin_id)
                             and plugin_records[provider.plugin_id].manifest_json.get("user_config_schema")
                         ),
+                        diagnostics_enabled=bool(
+                            _get_runtime_metadata(provider.instance, requesting_user_id).get("diagnostics_enabled")
+                        ),
                     )
                     for provider in providers
                 ],
@@ -89,6 +92,17 @@ def list_runtime_capabilities(db: Session) -> RuntimeCapabilitiesRead:
             for capability, providers in runtime_capabilities.items()
         ]
     )
+
+
+def _get_runtime_metadata(instance: object, requesting_user_id: int) -> dict:
+    method = getattr(instance, "get_runtime_metadata", None)
+    if not callable(method):
+        return {}
+    try:
+        metadata = method(requesting_user_id)
+    except Exception:
+        return {}
+    return metadata if isinstance(metadata, dict) else {}
 
 
 async def install_plugin(db: Session, upload: UploadFile) -> InstalledPluginRead:

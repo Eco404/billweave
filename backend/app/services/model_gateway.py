@@ -41,6 +41,7 @@ class ModelGenerateRequest:
     response_format: dict[str, Any] | None = None
     parameters: dict[str, Any] = field(default_factory=dict)
     operation_id: str | None = None
+    include_raw_exchange: bool = False
 
 
 @dataclass(frozen=True)
@@ -53,6 +54,8 @@ class ModelGenerateResponse:
     raw_response_id: str | None
     model_profile_id: int
     model_profile_revision: int
+    raw_request: dict[str, Any] | None = None
+    raw_response: dict[str, Any] | None = None
 
 
 _semaphores: dict[int, tuple[int, BoundedSemaphore]] = {}
@@ -306,7 +309,12 @@ async def _send_with_retries(
                 json_body=body,
                 timeout=httpx.Timeout(profile.read_timeout_seconds, connect=profile.connect_timeout_seconds),
             )
-            response = _parse_chat_response(profile, payload)
+            response = _parse_chat_response(
+                profile,
+                payload,
+                raw_request=body if request.include_raw_exchange else None,
+                include_raw_response=request.include_raw_exchange,
+            )
             _record_usage(
                 db,
                 profile,
@@ -443,7 +451,13 @@ def _build_request_body(profile: ModelProfile, request: ModelGenerateRequest) ->
     return body
 
 
-def _parse_chat_response(profile: ModelProfile, payload: dict[str, Any]) -> ModelGenerateResponse:
+def _parse_chat_response(
+    profile: ModelProfile,
+    payload: dict[str, Any],
+    *,
+    raw_request: dict[str, Any] | None = None,
+    include_raw_response: bool = False,
+) -> ModelGenerateResponse:
     choices = payload.get("choices")
     if not isinstance(choices, list) or not choices or not isinstance(choices[0], dict):
         raise ModelGatewayError("error.model.invalid_chat_response")
@@ -473,6 +487,8 @@ def _parse_chat_response(profile: ModelProfile, payload: dict[str, Any]) -> Mode
         raw_response_id=payload.get("id") if isinstance(payload.get("id"), str) else None,
         model_profile_id=profile.id,
         model_profile_revision=profile.revision,
+        raw_request=raw_request,
+        raw_response=payload if include_raw_response else None,
     )
 
 

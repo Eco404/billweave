@@ -83,6 +83,21 @@ def list_receipt_recognizers() -> tuple[CapabilityProvider, ...]:
     )
 
 
+def get_receipt_recognizer_runtime_metadata(
+    provider: CapabilityProvider,
+    requesting_user_id: int,
+) -> dict[str, Any]:
+    method = getattr(provider.instance, "get_runtime_metadata", None)
+    if not callable(method):
+        return {}
+    try:
+        metadata = method(requesting_user_id)
+    except Exception:
+        logger.exception("Receipt recognizer %s failed to provide runtime metadata", provider.plugin_id)
+        return {}
+    return metadata if isinstance(metadata, dict) else {}
+
+
 def resolve_receipt_recognizer(provider_plugin_id: str | None = None) -> CapabilityProvider:
     providers = list_receipt_recognizers()
     if provider_plugin_id:

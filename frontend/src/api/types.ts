@@ -62,6 +62,7 @@ export interface RuntimeCapabilityProvider {
   version: string;
   uses_models: boolean;
   has_user_config: boolean;
+  diagnostics_enabled: boolean;
 }
 
 export interface RuntimeCapability {

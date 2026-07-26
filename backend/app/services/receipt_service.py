@@ -19,6 +19,7 @@ from backend.app.plugins.receipt_recognition import ReceiptRecognitionError
 from backend.app.services.expense_draft_service import clear_attachment_from_drafts
 from backend.app.services.file_service import absolute_storage_path, delete_storage_file, save_receipt_upload
 from backend.app.services.receipt_recognition_service import (
+    get_receipt_recognizer_runtime_metadata,
     list_receipt_recognizers,
     recognize_receipt,
     refresh_parsed_result,
@@ -139,6 +140,7 @@ def _create_receipt_job(
     provider_plugin_id: str | None,
     requested_by_user_id: int,
     model_profile_id: int | None,
+    diagnostic_consent: bool = False,
 ) -> ReceiptParseJob:
     now = utcnow()
     job = ReceiptParseJob(
@@ -148,6 +150,7 @@ def _create_receipt_job(
         provider_plugin_id=provider_plugin_id,
         requested_by_user_id=requested_by_user_id,
         model_profile_id=model_profile_id,
+        diagnostic_consent=diagnostic_consent,
         created_at=now,
         updated_at=now,
     )
@@ -164,6 +167,9 @@ def _process_receipt_job(db: Session, job: ReceiptParseJob, attachment: Attachme
     db.refresh(job)
     try:
         provider = resolve_receipt_recognizer(job.provider_plugin_id)
+        runtime_metadata = get_receipt_recognizer_runtime_metadata(provider, job.requested_by_user_id)
+        if bool(runtime_metadata.get("diagnostics_enabled")) and not job.diagnostic_consent:
+            raise ReceiptRecognitionError("error.receipt.diagnostic_consent_required")
         job.provider_plugin_id = provider.plugin_id
         db.commit()
         db.refresh(job)
@@ -255,6 +261,7 @@ def parse_attachment(
     requested_by_user_id: int,
     model_profile_id: int | None = None,
     force: bool = False,
+    diagnostic_consent: bool = False,
 ) -> ReceiptParseJob:
     attachment = get_attachment(db, ledger_id, attachment_id)
     latest_job = _latest_attachment_job(attachment)
@@ -285,6 +292,10 @@ def parse_attachment(
             error_code=exc.code,
         )
 
+    runtime_metadata = get_receipt_recognizer_runtime_metadata(provider, requested_by_user_id)
+    if bool(runtime_metadata.get("diagnostics_enabled")) and not diagnostic_consent:
+        raise_app_error(status.HTTP_409_CONFLICT, "error.receipt.diagnostic_consent_required")
+
     plugin_record = db.scalar(select(InstalledPlugin).where(InstalledPlugin.plugin_id == provider.plugin_id))
     if plugin_record and bool((plugin_record.manifest_json or {}).get("uses_models")):
         requesting_user = db.get(User, requested_by_user_id)
@@ -311,6 +322,7 @@ def parse_attachment(
         provider_plugin_id=provider.plugin_id,
         requested_by_user_id=requested_by_user_id,
         model_profile_id=model_profile_id,
+        diagnostic_consent=diagnostic_consent,
     )
     return job
 

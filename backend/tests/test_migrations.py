@@ -141,7 +141,7 @@ def test_legacy_unversioned_database_is_adopted_and_upgraded(tmp_path: Path) -> 
 
     assert result.adopted_existing_schema is True
     assert result.previous_revision == "0001_legacy_schema"
-    assert result.current_revision == "0007_receipt_result_versions"
+    assert result.current_revision == "0008_receipt_diagnostic_consent"
     assert result.backup_path is not None
     assert result.backup_path.exists()
 
@@ -167,6 +167,9 @@ def test_legacy_unversioned_database_is_adopted_and_upgraded(tmp_path: Path) -> 
     assert "user_groups" not in upgraded_tables
     assert "installed_plugins" in upgraded_tables
     assert "provider_plugin_id" in {
+        column["name"] for column in upgraded_inspector.get_columns("receipt_parse_jobs")
+    }
+    assert "diagnostic_consent" in {
         column["name"] for column in upgraded_inspector.get_columns("receipt_parse_jobs")
     }
 

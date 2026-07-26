@@ -10,5 +10,4 @@ router = APIRouter()
 
 @router.get("", response_model=RuntimeCapabilitiesRead)
 def get_runtime_capabilities(db: DBSession, current_user: CurrentUser) -> RuntimeCapabilitiesRead:
-    del current_user
-    return list_runtime_capabilities(db)
+    return list_runtime_capabilities(db, requesting_user_id=current_user.id)

@@ -14,6 +14,7 @@ class PluginModelRequest:
     response_format: dict[str, Any] | None = None
     parameters: dict[str, Any] | None = None
     operation_id: str | None = None
+    include_raw_exchange: bool = False
 
 
 @dataclass(frozen=True)
@@ -25,6 +26,8 @@ class PluginModelResponse:
     estimated_cost: str | None
     model_profile_id: int
     model_profile_revision: int
+    raw_request: dict[str, Any] | None = None
+    raw_response: dict[str, Any] | None = None
 
 
 class PluginModelGateway(Protocol):
@@ -79,6 +82,10 @@ class BillWeavePlugin:
 
     def on_unload(self) -> None:
         pass
+
+    def get_runtime_metadata(self, requesting_user_id: int) -> dict[str, Any]:
+        del requesting_user_id
+        return {}
 
     def handle_webui_action(self, action: str, payload: dict[str, Any]) -> dict[str, Any]:
         """Handle an authenticated administrator request from this plugin's WebUI."""
